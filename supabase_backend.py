@@ -8,10 +8,28 @@ from supabase import create_client
 logger = logging.getLogger(__name__)
 
 
+def _supabase_config():
+    """Read and normalize Streamlit secrets for the Supabase Python client."""
+    try:
+        url = str(st.secrets["SUPABASE_URL"]).strip().rstrip("/")
+        key = str(st.secrets["SUPABASE_KEY"]).strip()
+    except KeyError as exc:
+        raise RuntimeError(
+            "חסרה הגדרת SUPABASE_URL או SUPABASE_KEY ב־Streamlit Secrets "
+            "(ברמה הראשית, לא בתוך סעיף)."
+        ) from exc
+
+    # Supabase Python client expects the project URL, not its REST endpoint.
+    if url.endswith("/rest/v1"):
+        url = url[:-len("/rest/v1")].rstrip("/")
+    if not url.startswith(("https://", "http://")) or not key:
+        raise RuntimeError("כתובת או מפתח Supabase אינם תקינים ב־Streamlit Secrets.")
+    return url, key
+
+
 @st.cache_resource
 def get_supabase():
-    url = st.secrets["SUPABASE_URL"]
-    key = st.secrets["SUPABASE_KEY"]
+    url, key = _supabase_config()
     return create_client(url, key)
 
 
@@ -41,7 +59,8 @@ def is_manager(email):
 def verify_password(email, password):
     # A fresh client per login avoids sharing an authenticated session between Streamlit users.
     from supabase import create_client
-    auth_client = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+    url, key = _supabase_config()
+    auth_client = create_client(url, key)
     try:
         auth_client.auth.sign_in_with_password({"email": email.lower(), "password": password})
         return True
