@@ -206,6 +206,10 @@ def delete_user(email_to_delete):
                 recurring_ws.update(recurring_backup)
             except Exception:
                 logger.exception("CRITICAL: failed to restore recurring events for %s", email_to_delete)
+        try:
+            conn.update(worksheet="users", data=users_df)
+        except Exception:
+            logger.exception("CRITICAL: failed to restore users worksheet after deletion failure")
         return False, "מחיקת המשתמש נכשלה. בוצע ניסיון לשחזר נתונים שנמחקו; בדוק את Google Sheets ואת יומן השגיאות."
 
 def load_user_events(user_email):
