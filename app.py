@@ -190,7 +190,9 @@ def check_schedule(current_user, query_text):
             u_events = get_events_for_user_on_date(u, target_date, target_time, viewer_is_admin=True)
             if u_events:
                 lines = [f"  - בשעה {e['time']}: {e['description']}" for e in u_events]
-                sections.append(f"**👤 {u}:**\n" + "\n".join(lines))
+                user_name_rows = users_df[users_df["email"] == u]
+                display_name = user_name_rows.iloc[0]["full_name"] or u
+                sections.append(f"**👤 {display_name} ({u}):**\n" + "\n".join(lines))
 
         header_time = f" בשעה {target_time}" if target_time else ""
         if not sections:
@@ -228,8 +230,15 @@ def check_schedule(current_user, query_text):
                     return f"לא נמצא משתמש בשם או באימייל '{search_term}'."
 
     all_day_events = get_events_for_user_on_date(target_user, target_date, target_time, viewer_is_admin=is_admin)
-    owner_label = "לך" if target_user == current_user else f"ל-'{target_user}'"
-    owner_title = "שלך" if target_user == current_user else f"של '{target_user}'"
+    users_for_label = get_all_users_df()
+    selected_rows = users_for_label[users_for_label["email"] == target_user]
+    display_name = (
+        str(selected_rows.iloc[0]["full_name"]).strip()
+        if not selected_rows.empty and str(selected_rows.iloc[0]["full_name"]).strip()
+        else target_user
+    )
+    owner_label = "לך" if target_user == current_user else f"ל-{display_name}"
+    owner_title = "שלך" if target_user == current_user else f"של {display_name}"
 
     if target_time:
         if not all_day_events:
