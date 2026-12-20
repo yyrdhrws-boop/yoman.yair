@@ -268,6 +268,122 @@ def render_admin_panel(current_user):
                 logger.exception("Google Sheets to Supabase migration failed")
                 st.error("העברת הנתונים נכשלה. Google Sheets לא שונה. בדוק את יומן השגיאות לפני ניסיון חוזר.")
 
+    st.divider()
+    st.subheader("🔁 ניהול אירועים קבועים")
+    st.caption("אירועים קבועים מוגדרים למשתמש מסוים וחוזרים מדי שבוע ביום ובשעה שנבחרו.")
+
+    day_options = list(DAYS_MAP.keys())
+    try:
+        recurring_rows = db.list_recurring_events()
+    except Exception:
+        logger.exception("Failed to load recurring events for admin")
+        recurring_rows = []
+        st.error("לא ניתן לטעון את רשימת האירועים הקבועים.")
+
+    with st.form("add_recurring_event_form", clear_on_submit=True):
+        st.markdown("**הוספת אירוע קבוע**")
+        recurring_user = st.selectbox(
+            "למי מיועד האירוע?",
+            users_df["email"].tolist(),
+            key="new_recurring_user",
+        )
+        recurring_day = st.selectbox("יום בשבוע", day_options, key="new_recurring_day")
+        recurring_time = st.time_input("שעה", value=datetime.strptime("09:00", "%H:%M").time(), key="new_recurring_time")
+        recurring_description = st.text_input("תיאור האירוע", key="new_recurring_description")
+        add_recurring = st.form_submit_button("הוסף אירוע קבוע")
+
+        if add_recurring:
+            if not recurring_user or not recurring_description.strip():
+                st.warning("יש לבחור משתמש ולהזין תיאור לאירוע.")
+            else:
+                try:
+                    db.add_recurring_event(
+                        recurring_user,
+                        recurring_day,
+                        recurring_time.strftime("%H:%M"),
+                        clean_text(recurring_description),
+                    )
+                    st.success("האירוע הקבוע נוסף בהצלחה.")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to add recurring event")
+                    st.error("הוספת האירוע הקבוע נכשלה.")
+
+    if recurring_rows:
+        st.markdown("**אירועים קבועים קיימים**")
+        recurring_df = pd.DataFrame([
+            {
+                "מזהה": item["id"],
+                "משתמש": item["email"],
+                "יום": item["day"],
+                "שעה": item["time"],
+                "תיאור": item["description"],
+            }
+            for item in recurring_rows
+        ])
+        st.dataframe(recurring_df, use_container_width=True, hide_index=True)
+
+        recurring_ids = [item["id"] for item in recurring_rows]
+        selected_recurring_id = st.selectbox(
+            "בחר אירוע לעריכה או למחיקה",
+            recurring_ids,
+            format_func=lambda event_id: next(
+                f'{item["email"]} | {item["day"]} {item["time"]} | {item["description"]}'
+                for item in recurring_rows if item["id"] == event_id
+            ),
+            key="selected_recurring_event",
+        )
+        selected_recurring = next(item for item in recurring_rows if item["id"] == selected_recurring_id)
+        with st.form("edit_recurring_event_form"):
+            st.markdown("**עריכת אירוע קבוע**")
+            edit_user = st.selectbox(
+                "משתמש",
+                users_df["email"].tolist(),
+                index=users_df["email"].tolist().index(selected_recurring["email"])
+                if selected_recurring["email"] in users_df["email"].tolist() else 0,
+            )
+            edit_day = st.selectbox(
+                "יום בשבוע",
+                day_options,
+                index=day_options.index(selected_recurring["day"])
+                if selected_recurring["day"] in day_options else 0,
+            )
+            edit_time = st.time_input(
+                "שעה",
+                value=datetime.strptime(selected_recurring["time"], "%H:%M").time(),
+            )
+            edit_description = st.text_input("תיאור", value=selected_recurring["description"])
+            save_recurring = st.form_submit_button("שמור שינויים")
+            delete_recurring = st.form_submit_button("מחק אירוע קבוע")
+
+            if save_recurring:
+                if not edit_description.strip():
+                    st.warning("יש להזין תיאור לאירוע.")
+                else:
+                    try:
+                        db.update_recurring_event(
+                            selected_recurring_id,
+                            edit_user,
+                            edit_day,
+                            edit_time.strftime("%H:%M"),
+                            clean_text(edit_description),
+                        )
+                        st.success("האירוע הקבוע עודכן.")
+                        st.rerun()
+                    except Exception:
+                        logger.exception("Failed to update recurring event")
+                        st.error("עדכון האירוע הקבוע נכשל.")
+            if delete_recurring:
+                try:
+                    db.delete_recurring_event(selected_recurring_id)
+                    st.success("האירוע הקבוע נמחק.")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to delete recurring event")
+                    st.error("מחיקת האירוע הקבוע נכשלה.")
+    else:
+        st.info("אין עדיין אירועים קבועים במערכת.")
+
     st.subheader("👥 רשימת משתמשים קיימים")
     users_df = get_all_users_df()
     if not users_df.empty:
