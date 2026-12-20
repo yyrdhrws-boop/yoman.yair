@@ -21,25 +21,6 @@ ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 conn = st.connection("gsheets", type=GSheetsConnection)
 
 # לו"ז שבועי קבוע לפי כתובת אימייל (עדכן כאן את כתובות המייל המדויקות)
-USER_WEEKLY_EVENTS = {
-    "yair@example.com": {
-        0: [{"time": "18:00", "description": "אור ההר (קבוע)"}],
-        1: [{"time": "18:00", "description": "סניף (קבוע)"}],
-        2: [
-            {"time": "14:00", "description": "חוג נגרות (קבוע)"},
-            {"time": "15:00", "description": "חוג הלכות תפילין (קבוע)"},
-            {"time": "18:00", "description": "אור ההר (קבוע)"}
-        ]
-    },
-    "binyamin@example.com": {
-        0: [{"time": "18:00", "description": "אור ההר (קבוע)"}],
-        1: [{"time": "18:00", "description": "סניף (קבוע)"}],
-        2: [
-            {"time": "15:00", "description": "חוג הלכות תפילין (קבוע)"},
-            {"time": "18:00", "description": "אור ההר (קבוע)"}
-        ]
-    }
-}
 
 DAYS_MAP = {
     "שני": 0, "שלישי": 1, "רביעי": 2, "חמישי": 3,
@@ -212,15 +193,38 @@ def add_event(user_email, text):
     st.cache_data.clear()
     return f"✅ נשמר בלשונית האישית שלך ('{user_email}'): '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
 
-def get_events_for_user_on_date(user_email, target_date, target_time=None):
+def load_recurring_events(user_email, day_of_week):
+    try:
+        df = conn.read(worksheet="recurring_events", ttl=0).dropna(how="all")
+        required = {"email", "day", "time", "description"}
+        if not required.issubset(set(df.columns)):
+            return []
+        day_names = {v: k for k, v in DAYS_MAP.items()}
+        day_name = day_names[day_of_week]
+        events = []
+        for _, row in df.iterrows():
+            row_day = clean_text(row["day"])
+            if row_day not in {str(day_of_week), day_name}:
+                continue
+            if clean_email(row["email"]) != clean_email(user_email):
+                continue
+            events.append({
+                "time": clean_text(row["time"])[:5],
+                "description": clean_text(row["description"])
+            })
+        return events
+    except Exception:
+        return []
+
+def get_events_for_user_on_date(user_email, target_date, target_time=None, viewer_is_admin=False):
     date_str = target_date.strftime("%Y-%m-%d")
     day_of_week = target_date.weekday()
 
     all_saved_events = load_user_events(user_email)
     personal_events = [e for e in all_saved_events if e["date"] == date_str]
 
-    user_recurring_schedule = USER_WEEKLY_EVENTS.get(user_email, {})
-    recurring_events = user_recurring_schedule.get(day_of_week, [])
+    # אירועים קבועים מוצגים למנהל בלבד.
+    recurring_events = load_recurring_events(user_email, day_of_week) if viewer_is_admin else []
 
     all_day_events = sorted(personal_events + recurring_events, key=lambda x: x["time"])
     if target_time:
@@ -236,11 +240,11 @@ def check_schedule(current_user, query_text):
             return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
 
         users_df = get_all_users_df()
-        all_users = users_df["email"].tolist() if not users_df.empty else list(USER_WEEKLY_EVENTS.keys())
+        all_users = users_df["email"].tolist()
 
         sections = []
         for u in all_users:
-            u_events = get_events_for_user_on_date(u, target_date, target_time)
+            u_events = get_events_for_user_on_date(u, target_date, target_time, viewer_is_admin=True)
             if u_events:
                 lines = [f"  - בשעה {e['time']}: {e['description']}" for e in u_events]
                 sections.append(f"**👤 {u}:**\n" + "\n".join(lines))
@@ -272,7 +276,7 @@ def check_schedule(current_user, query_text):
                 if matched_emails:
                     target_user = matched_emails[0]
 
-    all_day_events = get_events_for_user_on_date(target_user, target_date, target_time)
+    all_day_events = get_events_for_user_on_date(target_user, target_date, target_time, viewer_is_admin=is_admin)
     owner_label = "לך" if target_user == current_user else f"ל-'{target_user}'"
     owner_title = "שלך" if target_user == current_user else f"של '{target_user}'"
 
@@ -350,7 +354,7 @@ def render_admin_panel(current_user):
 def render_all_schedules_view():
     st.subheader("📋 צפייה מרוכזת באירועים של כל המשתמשים")
     users_df = get_all_users_df()
-    all_users = users_df["email"].tolist() if not users_df.empty else list(USER_WEEKLY_EVENTS.keys())
+    all_users = users_df["email"].tolist()
 
     selected_user = st.selectbox("בחר משתמש לצפייה:", ["כל המשתמשים"] + all_users)
     target_users = all_users if selected_user == "כל המשתמשים" else [selected_user]
