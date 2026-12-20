@@ -3,7 +3,7 @@ import re
 from datetime import date
 import pandas as pd
 import streamlit as st
-from supabase import create_client, ClientOptions
+from supabase import create_client
 
 logger = logging.getLogger(__name__)
 
@@ -12,11 +12,7 @@ logger = logging.getLogger(__name__)
 def get_supabase():
     url = st.secrets["SUPABASE_URL"]
     key = st.secrets["SUPABASE_KEY"]
-    return create_client(
-        url,
-        key,
-        options=ClientOptions(auto_refresh_token=False, persist_session=False),
-    )
+    return create_client(url, key)
 
 
 def _data(response):
