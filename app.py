@@ -1,13 +1,16 @@
 import re
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
+import pandas as pd
 import streamlit as st
+from streamlit_gsheets import GSheetsConnection
 
-# הגדרות עמוד
 st.set_page_config(page_title="עוזר לו\"ז אישי", page_icon="📅")
 st.title("📅 עוזר לו\"ז אישי")
 
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
+
+conn = st.connection("gsheets", type=GSheetsConnection)
 
 USER_WEEKLY_EVENTS = {
     "יאיר": {
@@ -34,15 +37,32 @@ DAYS_MAP = {
     "שישי": 4, "שבת": 5, "ראשון": 6
 }
 
-# שמירת נתונים בזיכרון של האתר
-if "events" not in st.session_state:
-    st.session_state.events = []
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 def clean_text(text):
-    cleaned = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', text)
+    cleaned = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', str(text))
     return " ".join(cleaned.split())
+
+def load_events_from_sheet():
+    try:
+        df = conn.read(ttl=0)
+        df = df.dropna(how="all")
+        if df.empty:
+            return []
+        records = []
+        for _, row in df.iterrows():
+            u = clean_text(row.get("username", ""))
+            d = clean_text(row.get("date", ""))[:10] # לוקח רק YYYY-MM-DD
+            t = clean_text(row.get("time", ""))[:5]  # לוקח רק HH:MM
+            if len(t) == 4 and t[1] == ":": # מתקן 8:00 ל-08:00
+                t = "0" + t
+            desc = clean_text(row.get("description", ""))
+            records.append({"username": u, "date": d, "time": t, "description": desc})
+        return records
+    except Exception as e:
+        st.error(f"שגיאה בקריאה מהגיליון: {e}")
+        return []
 
 def parse_hebrew_datetime(text):
     now = datetime.now(ISRAEL_TZ)
@@ -81,13 +101,23 @@ def add_event(username, text):
         return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
         
     date_str = target_date.strftime("%Y-%m-%d")
-    st.session_state.events.append({
+    
+    try:
+        existing_df = conn.read(ttl=0).dropna(how="all")
+    except Exception:
+        existing_df = pd.DataFrame(columns=["username", "date", "time", "description"])
+        
+    new_row = pd.DataFrame([{
         "username": username,
         "date": date_str,
         "time": target_time,
         "description": text
-    })
-    return f"✅ נשמר עבור '{username}': '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
+    }])
+    updated_df = pd.concat([existing_df, new_row], ignore_index=True)
+    conn.update(data=updated_df)
+    st.cache_data.clear()
+    
+    return f"✅ נשמר בענן עבור '{username}': '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
 
 def check_schedule(current_user, query_text):
     target_user = current_user
@@ -101,7 +131,9 @@ def check_schedule(current_user, query_text):
     date_str = target_date.strftime("%Y-%m-%d")
     day_of_week = target_date.weekday()
     
-    personal_events = [e for e in st.session_state.events if e["username"] == target_user and e["date"] == date_str]
+    all_saved_events = load_events_from_sheet()
+    personal_events = [e for e in all_saved_events if e["username"] == target_user and e["date"] == date_str]
+    
     user_recurring_schedule = USER_WEEKLY_EVENTS.get(target_user, {})
     recurring_events = user_recurring_schedule.get(day_of_week, [])
     
@@ -117,14 +149,13 @@ def check_schedule(current_user, query_text):
         return f"אין אירועים מתוכננים עבור '{target_user}' ליום זה ({target_date.strftime('%d/%m/%Y')})."
     return f"📅 האירועים של '{target_user}' ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
 
-# --- ממשק המשתמש באתר ---
 current_user = clean_text(st.text_input("שם משתמש פעיל:", value="יאיר"))
 
 for msg in st.session_state.messages:
     with st.chat_message(msg["role"]):
         st.markdown(msg["content"])
 
-if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."):
+if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לבנימין מחר?' או 'בשלישי ב-16:00 רופא')..."):
     clean_prompt = clean_text(prompt)
     st.session_state.messages.append({"role": "user", "content": clean_prompt})
     with st.chat_message("user"):
