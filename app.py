@@ -7,7 +7,7 @@ from streamlit_gsheets import GSheetsConnection
 
 st.set_page_config(page_title="עוזר לו\"ז אישי", page_icon="📅")
 
-# יישור האפליקציה מימין לשמאל (RTL) לנוחות בעברית
+# יישור האפליקציה מימין לשמאל (RTL)
 st.markdown("""
     <style>
     .stApp { direction: rtl; text-align: right; }
@@ -17,6 +17,9 @@ st.markdown("""
 
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 conn = st.connection("gsheets", type=GSheetsConnection)
+
+# רשימת מנהלים שיכולים לראות את מסך ניהול המשתמשים
+ADMIN_USERS = ["יאיר"]
 
 # לו"ז שבועי קבוע לפי שם משתמש
 USER_WEEKLY_EVENTS = {
@@ -55,24 +58,51 @@ def clean_text(text):
     cleaned = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', str(text))
     return " ".join(cleaned.split())
 
-def verify_login(username, password):
+def get_all_users_df():
     try:
-        users_df = conn.read(worksheet="users", ttl=0).dropna(how="all")
-        for _, row in users_df.iterrows():
-            db_user = clean_text(row.get("username", ""))
-            # מסיר .0 אם גוגל שיטס קרא לסיסמה מספרית כעשרונית
-            db_pass = clean_text(row.get("password", "")).removesuffix(".0")
-            if db_user == username and db_pass == password:
-                return True
-        return False
+        df = conn.read(worksheet="users", ttl=0).dropna(how="all")
+        if df.empty:
+            return pd.DataFrame(columns=["username", "password"])
+        df["username"] = df["username"].apply(clean_text)
+        df["password"] = df["password"].apply(lambda x: clean_text(x).removesuffix(".0"))
+        return df
     except Exception as e:
-        st.error(f"שגיאה בגישה ללשונית users: {e}")
-        return False
+        st.error(f"שגיאה בקריאת לשונית users: {e}")
+        return pd.DataFrame(columns=["username", "password"])
+
+def verify_login(username, password):
+    users_df = get_all_users_df()
+    match = users_df[(users_df["username"] == username) & (users_df["password"] == password)]
+    return not match.empty
+
+def create_new_user(new_username, new_password):
+    users_df = get_all_users_df()
+    if new_username in users_df["username"].values:
+        return False, f"המשתמש '{new_username}' כבר קיים במערכת."
+    
+    new_row = pd.DataFrame([{"username": new_username, "password": new_password}])
+    updated_df = pd.concat([users_df, new_row], ignore_index=True)
+    conn.update(worksheet="users", data=updated_df)
+    
+    try:
+        empty_schedule = pd.DataFrame(columns=["date", "time", "description"])
+        conn.create(worksheet=new_username, data=empty_schedule)
+    except Exception:
+        pass
+        
+    st.cache_data.clear()
+    return True, f"✅ המשתמש '{new_username}' נוסף בהצלחה ונפתח עבורו גיליון אישי!"
+
+def delete_user(username_to_delete):
+    users_df = get_all_users_df()
+    updated_df = users_df[users_df["username"] != username_to_delete]
+    conn.update(worksheet="users", data=updated_df)
+    st.cache_data.clear()
+    return f"🗑️ המשתמש '{username_to_delete}' נמחק מרשימת המשתמשים."
 
 def load_user_events(username):
     try:
-        df = conn.read(worksheet=username, ttl=0)
-        df = df.dropna(how="all")
+        df = conn.read(worksheet=username, ttl=0).dropna(how="all")
         if df.empty:
             return []
         records = []
@@ -85,7 +115,6 @@ def load_user_events(username):
             records.append({"date": d, "time": t, "description": desc})
         return records
     except Exception:
-        # אם הלשונית של המשתמש עדיין לא קיימת, מחזיר רשימה ריקה
         return []
 
 def parse_hebrew_datetime(text):
@@ -136,14 +165,12 @@ def add_event(username, text):
         updated_df = pd.concat([existing_df, new_row], ignore_index=True)
         conn.update(worksheet=username, data=updated_df)
     except Exception:
-        # אם ללשונית של המשתמש טרם נוצרה כרטיסייה בגיליון, יוצר אותה אוטומטית
         conn.create(worksheet=username, data=new_row)
         
     st.cache_data.clear()
     return f"✅ נשמר בלשונית האישית שלך ('{username}'): '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
 
 def check_schedule(current_user, query_text):
-    # חסימת צפייה בלו"ז של משתמשים אחרים
     other_user_match = re.search(r'מה יש (ל[^\s\?]+)', query_text)
     if other_user_match:
         extracted_word = other_user_match.group(1)
@@ -154,7 +181,6 @@ def check_schedule(current_user, query_text):
     date_str = target_date.strftime("%Y-%m-%d")
     day_of_week = target_date.weekday()
     
-    # טעינה אך ורק מתוך הלשונית האישית של המשתמש המחובר
     all_saved_events = load_user_events(current_user)
     personal_events = [e for e in all_saved_events if e["date"] == date_str]
     
@@ -173,8 +199,68 @@ def check_schedule(current_user, query_text):
         return f"אין לך אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
     return f"📅 האירועים שלך ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
 
+def render_schedule_chat(current_user):
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."):
+        clean_prompt = clean_text(prompt)
+        st.session_state.messages.append({"role": "user", "content": clean_prompt})
+        with st.chat_message("user"):
+            st.markdown(clean_prompt)
+
+        if "מה יש" in clean_prompt or "?" in clean_prompt:
+            response = check_schedule(current_user, clean_prompt)
+        else:
+            response = add_event(current_user, clean_prompt)
+
+        st.session_state.messages.append({"role": "assistant", "content": response})
+        with st.chat_message("assistant"):
+            st.markdown(response)
+
+def render_admin_panel(current_user):
+    st.subheader("👥 רשימת משתמשים קיימים")
+    users_df = get_all_users_df()
+    if not users_df.empty:
+        st.dataframe(users_df[["username"]], use_container_width=True, hide_index=True)
+    else:
+        st.info("אין משתמשים רשומים בלשונית users.")
+
+    st.divider()
+    st.subheader("➕ הוספת משתמש חדש")
+    with st.form("add_user_form", clear_on_submit=True):
+        new_u = st.text_input("שם משתמש חדש:")
+        new_p = st.text_input("סיסמה למשתמש החדש:")
+        add_btn = st.form_submit_button("הוסף משתמש")
+        
+        if add_btn:
+            clean_new_u = clean_text(new_u)
+            clean_new_p = clean_text(new_p)
+            if not clean_new_u or not clean_new_p:
+                st.warning("יש למלא שם משתמש וסיסמה.")
+            else:
+                success, msg = create_new_user(clean_new_u, clean_new_p)
+                if success:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+    st.divider()
+    st.subheader("🗑️ מחיקת משתמש")
+    deletable_users = [u for u in users_df["username"].tolist() if u != current_user]
+    if deletable_users:
+        user_to_del = st.selectbox("בחר משתמש למחיקה:", deletable_users)
+        if st.button("מחק משתמש", type="primary"):
+            del_msg = delete_user(user_to_del)
+            st.success(del_msg)
+            st.rerun()
+    else:
+        st.info("אין משתמשים נוספים שניתן למחוק.")
+
 # ==========================================
-# מסך 1: מסך התחברות (אם המשתמש לא מחובר)
+# זרימת המסכים הראשית
 # ==========================================
 if st.session_state.logged_in_user is None:
     st.title("🔐 התחברות למערכת")
@@ -194,10 +280,6 @@ if st.session_state.logged_in_user is None:
                 st.rerun()
             else:
                 st.error("❌ שם משתמש או סיסמה שגויים.")
-
-# ==========================================
-# מסך 2: אפליקציית הלו"ז האישית (לאחר התחברות)
-# ==========================================
 else:
     current_user = st.session_state.logged_in_user
     
@@ -210,21 +292,11 @@ else:
             st.session_state.messages = []
             st.rerun()
 
-    for msg in st.session_state.messages:
-        with st.chat_message(msg["role"]):
-            st.markdown(msg["content"])
-
-    if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."):
-        clean_prompt = clean_text(prompt)
-        st.session_state.messages.append({"role": "user", "content": clean_prompt})
-        with st.chat_message("user"):
-            st.markdown(clean_prompt)
-
-        if "מה יש" in clean_prompt or "?" in clean_prompt:
-            response = check_schedule(current_user, clean_prompt)
-        else:
-            response = add_event(current_user, clean_prompt)
-
-        st.session_state.messages.append({"role": "assistant", "content": response})
-        with st.chat_message("assistant"):
-            st.markdown(response)
+    if current_user in ADMIN_USERS:
+        tab_schedule, tab_admin = st.tabs(["📅 הלו\"ז שלי", "⚙️ ניהול משתמשים"])
+        with tab_schedule:
+            render_schedule_chat(current_user)
+        with tab_admin:
+            render_admin_panel(current_user)
+    else:
+        render_schedule_chat(current_user)
