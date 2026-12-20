@@ -1,11 +1,17 @@
 import re
 import smtplib
+import logging
+import time
+import gspread
 from email.message import EmailMessage
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
 from streamlit_gsheets import GSheetsConnection
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 st.set_page_config(page_title="עוזר לו\"ז אישי", page_icon="📅")
 
@@ -53,9 +59,10 @@ def get_all_users_df():
         if "manager" not in df.columns:
             df["manager"] = False
         return df[["email", "password", "manager"]]
-    except Exception as e:
-        st.error(f"שגיאה בקריאת לשונית users: {e}")
-        return pd.DataFrame(columns=["email", "password", "manager"])
+    except Exception:
+        logger.exception("Failed to read users worksheet")
+        st.error("לא ניתן לקרוא את רשימת המשתמשים כרגע. פעולות שמשנות נתונים נחסמו כדי למנוע אובדן מידע.")
+        raise RuntimeError("Users worksheet unavailable")
 
 def is_user_admin(email):
     users_df = get_all_users_df()
@@ -95,8 +102,9 @@ def send_password_email(recipient_email):
             smtp.login(smtp_user, smtp_pass)
             smtp.send_message(msg)
         return True, f"✅ הסיסמה נשלחה לכתובת {recipient_email}! בדוק את תיבת הדואר הנכנס (וגם את תיקיית הספאם)."
-    except Exception as e:
-        return False, f"❌ אירעה שגיאה בשליחת האימייל: {e}"
+    except Exception:
+        logger.exception("Password email delivery failed")
+        return False, "❌ שליחת המייל נכשלה. נסה שוב מאוחר יותר או פנה למנהל המערכת."
 
 def create_new_user(new_email, new_password):
     users_df = get_all_users_df()
@@ -111,17 +119,51 @@ def create_new_user(new_email, new_password):
         empty_schedule = pd.DataFrame(columns=["date", "time", "description"])
         conn.create(worksheet=new_email, data=empty_schedule)
     except Exception:
-        pass
+        logger.exception("Failed to create schedule worksheet for %s", new_email)
+        return False, "יצירת הגיליון האישי נכשלה. המשתמש לא נוסף; בדוק את הרשאות Google Sheets."
 
     st.cache_data.clear()
     return True, f"✅ המשתמש '{new_email}' נוסף בהצלחה ונפתח עבורו גיליון אישי!"
 
 def delete_user(email_to_delete):
     users_df = get_all_users_df()
-    updated_df = users_df[users_df["email"] != email_to_delete]
-    conn.update(worksheet="users", data=updated_df)
-    st.cache_data.clear()
-    return f"🗑️ המשתמש '{email_to_delete}' נמחק מרשימת המשתמשים."
+    if email_to_delete not in users_df["email"].values:
+        return False, "המשתמש לא נמצא ברשימת המשתמשים."
+
+    try:
+        try:
+            schedule_df = conn.read(worksheet=email_to_delete, ttl=0).dropna(how="all")
+        except Exception:
+            logger.exception("Could not read schedule worksheet for %s", email_to_delete)
+            return False, "לא ניתן לקרוא את הגיליון האישי. המחיקה בוטלה כדי למנוע אובדן מידע חלקי."
+
+        secrets_cfg = dict(st.secrets["connections"]["gsheets"])
+        spreadsheet_id = secrets_cfg.pop("spreadsheet")
+        secrets_cfg.pop("type", None)
+        gc = gspread.service_account_from_dict(secrets_cfg)
+        spreadsheet = gc.open_by_key(spreadsheet_id)
+        try:
+            worksheet = spreadsheet.worksheet(email_to_delete)
+            spreadsheet.del_worksheet(worksheet)
+        except gspread.WorksheetNotFound:
+            pass
+
+        updated_df = users_df[users_df["email"] != email_to_delete]
+        try:
+            conn.update(worksheet="users", data=updated_df)
+        except Exception:
+            logger.exception("Failed to update users worksheet after deleting schedule for %s", email_to_delete)
+            try:
+                conn.create(worksheet=email_to_delete, data=schedule_df)
+            except Exception:
+                logger.exception("CRITICAL: failed to restore schedule worksheet for %s", email_to_delete)
+            return False, "עדכון רשימת המשתמשים נכשל. בוצע ניסיון לשחזר את הגיליון; בדוק את Google Sheets."
+
+        st.cache_data.clear()
+        return True, f"🗑️ המשתמש '{email_to_delete}' וכל הנתונים בגיליון האישי שלו נמחקו."
+    except Exception:
+        logger.exception("User deletion failed for %s", email_to_delete)
+        return False, "מחיקת המשתמש נכשלה. לא ניתן להשלים את כל שלבי המחיקה; בדוק הרשאות וחיבור ל־Google Sheets."
 
 def load_user_events(user_email):
     try:
@@ -138,7 +180,9 @@ def load_user_events(user_email):
             records.append({"date": d, "time": t, "description": desc})
         return records
     except Exception:
-        return []
+        logger.exception("Failed to load schedule for %s", user_email)
+        st.error("לא ניתן לטעון את הלו״ז כרגע. לא בוצע שינוי בנתונים.")
+        raise RuntimeError("Schedule worksheet unavailable")
 
 def parse_hebrew_datetime(text):
     now = datetime.now(ISRAEL_TZ)
@@ -214,13 +258,9 @@ def load_recurring_events(user_email, day_of_week):
             })
         return events
     except Exception:
-        # אם הגיליון עדיין לא קיים, ניצור אותו עם כותרות מוכנות למילוי.
-        try:
-            empty_df = pd.DataFrame(columns=["email", "day", "time", "description"])
-            conn.create(worksheet="recurring_events", data=empty_df)
-        except Exception:
-            pass
-        return []
+        logger.exception("Failed to load recurring_events worksheet")
+        st.error("לא ניתן לקרוא את גיליון האירועים הקבועים. יש לבדוק את הגיליון והרשאותיו.")
+        raise RuntimeError("Recurring events worksheet unavailable")
 
 def get_events_for_user_on_date(user_email, target_date, target_time=None, viewer_is_admin=False):
     date_str = target_date.strftime("%Y-%m-%d")
@@ -350,10 +390,14 @@ def render_admin_panel(current_user):
     deletable_users = [u for u in users_df["email"].tolist() if u != current_user]
     if deletable_users:
         user_to_del = st.selectbox("בחר כתובת אימייל למחיקה:", deletable_users)
-        if st.button("מחק משתמש", type="primary"):
-            del_msg = delete_user(user_to_del)
-            st.success(del_msg)
-            st.rerun()
+        confirm_delete = st.checkbox(f"אני מאשר/ת למחוק לצמיתות את המשתמש ואת כל הנתונים שלו ({user_to_del})")
+        if st.button("מחק משתמש וכל הנתונים", type="primary", disabled=not confirm_delete):
+            deleted, del_msg = delete_user(user_to_del)
+            if deleted:
+                st.success(del_msg)
+                st.rerun()
+            else:
+                st.error(del_msg)
     else:
         st.info("אין משתמשים נוספים שניתן למחוק.")
 
@@ -386,6 +430,10 @@ def render_all_schedules_view():
 # זרימת המסכים הראשית
 # ==========================================
 if st.session_state.logged_in_user is None:
+    if "login_failures" not in st.session_state:
+        st.session_state.login_failures = 0
+    if "login_locked_until" not in st.session_state:
+        st.session_state.login_locked_until = 0.0
     st.title("🔐 התחברות למערכת")
     with st.form("login_form"):
         email_input = st.text_input("כתובת אימייל:")
@@ -398,27 +446,50 @@ if st.session_state.logged_in_user is None:
             forgot_button = st.form_submit_button("שכחתי את הסיסמה", use_container_width=True)
 
         if submit_button:
-            clean_user = clean_email(email_input)
-            clean_pass = clean_text(password_input)
-            if not clean_user or not clean_pass:
-                st.warning("נא להזין כתובת אימייל וסיסמה.")
-            elif verify_login(clean_user, clean_pass):
-                st.session_state.logged_in_user = clean_user
-                st.session_state.messages = []
-                st.rerun()
+            now_ts = time.time()
+            if now_ts < st.session_state.login_locked_until:
+                remaining = int(st.session_state.login_locked_until - now_ts)
+                st.error(f"נחסמת זמנית עקב ניסיונות התחברות כושלים. נסה שוב בעוד {max(1, (remaining + 59) // 60)} דקות.")
             else:
-                st.error("❌ כתובת אימייל או סיסמה שגויים.")
+                clean_user = clean_email(email_input)
+                clean_pass = clean_text(password_input)
+                if not clean_user or not clean_pass:
+                    st.warning("נא להזין כתובת אימייל וסיסמה.")
+                else:
+                    try:
+                        if verify_login(clean_user, clean_pass):
+                            st.session_state.logged_in_user = clean_user
+                            st.session_state.messages = []
+                            st.session_state.login_failures = 0
+                            st.session_state.login_locked_until = 0.0
+                            st.rerun()
+                        else:
+                            st.session_state.login_failures += 1
+                            if st.session_state.login_failures >= 5:
+                                st.session_state.login_locked_until = time.time() + 15 * 60
+                                st.session_state.login_failures = 0
+                                st.error("יותר מדי ניסיונות כושלים. ההתחברות נחסמה ל־15 דקות.")
+                            else:
+                                left = 5 - st.session_state.login_failures
+                                st.error(f"❌ כתובת אימייל או סיסמה שגויים. נותרו {left} ניסיונות לפני חסימה זמנית.")
+                    except Exception:
+                        logger.exception("Login verification failed due to a backend error")
+                        st.error("שירות ההתחברות אינו זמין כרגע. נסה שוב מאוחר יותר.")
 
         if forgot_button:
             clean_user = clean_email(email_input)
             if not clean_user or "@" not in clean_user:
                 st.warning("נא להזין את כתובת האימייל שלך בשדה למעלה לפני הלחיצה על 'שכחתי את הסיסמה'.")
             else:
-                sent, status_msg = send_password_email(clean_user)
-                if sent:
-                    st.success(status_msg)
-                else:
-                    st.error(status_msg)
+                try:
+                    sent, status_msg = send_password_email(clean_user)
+                    if sent:
+                        st.success(status_msg)
+                    else:
+                        st.error(status_msg)
+                except Exception:
+                    logger.exception("Password recovery request failed")
+                    st.error("לא ניתן להשלים את בקשת שחזור הסיסמה כרגע. נסה שוב מאוחר יותר.")
 else:
     current_user = st.session_state.logged_in_user
     is_admin = is_user_admin(current_user)
