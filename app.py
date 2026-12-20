@@ -135,7 +135,13 @@ def delete_user(email_to_delete):
     if email_to_delete not in users_df["email"].values:
         return False, "המשתמש לא נמצא ברשימת המשתמשים."
 
+    schedule_df = None
+    recurring_ws = None
+    recurring_backup = None
+    recurring_changed = False
+    schedule_deleted = False
     try:
+        # קוראים ושומרים את הנתונים לפני שינוי כלשהו.
         try:
             schedule_df = conn.read(worksheet=email_to_delete, ttl=0).dropna(how="all")
         except Exception:
@@ -147,28 +153,60 @@ def delete_user(email_to_delete):
         secrets_cfg.pop("type", None)
         gc = gspread.service_account_from_dict(secrets_cfg)
         spreadsheet = gc.open_by_key(spreadsheet_id)
+
+        # מסירים גם אירועים קבועים המשויכים למשתמש, אם הגיליון קיים.
+        try:
+            recurring_ws = spreadsheet.worksheet("recurring_events")
+            recurring_backup = recurring_ws.get_all_values()
+            if recurring_backup:
+                headers = recurring_backup[0]
+                if "email" in headers:
+                    email_idx = headers.index("email")
+                    kept_rows = [headers] + [
+                        row for row in recurring_backup[1:]
+                        if len(row) <= email_idx or clean_email(row[email_idx]) != clean_email(email_to_delete)
+                    ]
+                    if len(kept_rows) != len(recurring_backup):
+                        recurring_ws.clear()
+                        recurring_ws.update(kept_rows)
+                        recurring_changed = True
+        except gspread.WorksheetNotFound:
+            recurring_ws = None
+
+        # מוחקים את הגיליון האישי.
         try:
             worksheet = spreadsheet.worksheet(email_to_delete)
             spreadsheet.del_worksheet(worksheet)
+            schedule_deleted = True
         except gspread.WorksheetNotFound:
             pass
 
+        # מסירים את המשתמש מהרשימה רק לאחר מחיקת הנתונים.
         updated_df = users_df[users_df["email"] != email_to_delete]
         try:
             conn.update(worksheet="users", data=updated_df)
         except Exception:
-            logger.exception("Failed to update users worksheet after deleting schedule for %s", email_to_delete)
+            logger.exception("Failed to update users worksheet after deleting data for %s", email_to_delete)
+            raise RuntimeError("Could not update users worksheet")
+
+        st.cache_data.clear()
+        return True, f"🗑️ המשתמש '{email_to_delete}', הגיליון האישי שלו והאירועים הקבועים המשויכים אליו נמחקו."
+
+    except Exception:
+        logger.exception("User deletion failed for %s; attempting rollback", email_to_delete)
+        # ניסיון שחזור כדי לא להשאיר מחיקה חלקית במקרה של כשל.
+        if schedule_deleted and schedule_df is not None:
             try:
                 conn.create(worksheet=email_to_delete, data=schedule_df)
             except Exception:
                 logger.exception("CRITICAL: failed to restore schedule worksheet for %s", email_to_delete)
-            return False, "עדכון רשימת המשתמשים נכשל. בוצע ניסיון לשחזר את הגיליון; בדוק את Google Sheets."
-
-        st.cache_data.clear()
-        return True, f"🗑️ המשתמש '{email_to_delete}' וכל הנתונים בגיליון האישי שלו נמחקו."
-    except Exception:
-        logger.exception("User deletion failed for %s", email_to_delete)
-        return False, "מחיקת המשתמש נכשלה. לא ניתן להשלים את כל שלבי המחיקה; בדוק הרשאות וחיבור ל־Google Sheets."
+        if recurring_changed and recurring_ws is not None and recurring_backup is not None:
+            try:
+                recurring_ws.clear()
+                recurring_ws.update(recurring_backup)
+            except Exception:
+                logger.exception("CRITICAL: failed to restore recurring events for %s", email_to_delete)
+        return False, "מחיקת המשתמש נכשלה. בוצע ניסיון לשחזר נתונים שנמחקו; בדוק את Google Sheets ואת יומן השגיאות."
 
 def load_user_events(user_email):
     try:
