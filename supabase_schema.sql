@@ -38,3 +38,13 @@ alter table public.user_recurring_events enable row level security;
 
 -- The Streamlit server uses the Supabase Secret/service-role key.
 -- That key bypasses RLS and must never be exposed to browser/client code.
+
+-- Allow the trusted Streamlit server (service_role key) to access these tables.
+-- Do not grant these privileges to anon or authenticated.
+grant usage on schema public to service_role;
+grant select, insert, update, delete on table
+  public.profiles,
+  public.user_schedule_events,
+  public.user_recurring_events
+to service_role;
+grant usage, select on all sequences in schema public to service_role;
