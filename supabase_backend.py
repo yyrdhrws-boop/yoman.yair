@@ -99,8 +99,23 @@ def create_user(email, password, full_name=""):
 
 
 def update_user_name(email, full_name):
-    response = get_supabase().table("profiles").update({"full_name": full_name.strip()}).eq("email", email.lower()).execute()
+    response = get_supabase().table("profiles").update(
+        {"full_name": full_name.strip()}
+    ).eq("email", email.lower()).execute()
     return bool(_data(response))
+
+
+def update_user_password(email, new_password):
+    """Change a user's Supabase Auth password without changing their email."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    if len(new_password) < 6:
+        raise ValueError("Password must contain at least six characters")
+    get_supabase().auth.admin.update_user_by_id(
+        uid,
+        {"password": new_password},
+    )
 
 
 def delete_user(email):
