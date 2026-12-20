@@ -20,9 +20,6 @@ st.markdown("""
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
 conn = st.connection("gsheets", type=GSheetsConnection)
 
-# כתובות המייל של מנהלי המערכת (עדכן כאן את כתובת המייל של יאיר)
-ADMIN_USERS = ["yair@example.com"]
-
 # לו"ז שבועי קבוע לפי כתובת אימייל (עדכן כאן את כתובות המייל המדויקות)
 USER_WEEKLY_EVENTS = {
     "yair@example.com": {
@@ -67,15 +64,25 @@ def get_all_users_df():
     try:
         df = conn.read(worksheet="users", ttl=0).dropna(how="all")
         if df.empty:
-            return pd.DataFrame(columns=["email", "password"])
+            return pd.DataFrame(columns=["email", "password", "מנהל"])
         # תמיכה גם אם העמודה בגיליון נקראת email או username
         email_col = "email" if "email" in df.columns else "username"
         df["email"] = df[email_col].apply(clean_email)
         df["password"] = df["password"].apply(lambda x: clean_text(x).removesuffix(".0"))
-        return df[["email", "password"]]
+        if "מנהל" not in df.columns:
+            df["מנהל"] = False
+        return df[["email", "password", "מנהל"]]
     except Exception as e:
         st.error(f"שגיאה בקריאת לשונית users: {e}")
-        return pd.DataFrame(columns=["email", "password"])
+        return pd.DataFrame(columns=["email", "password", "מנהל"])
+
+def is_user_admin(email):
+    users_df = get_all_users_df()
+    match = users_df[users_df["email"] == clean_email(email)]
+    if match.empty:
+        return False
+    value = clean_text(match.iloc[0]["מנהל"]).lower()
+    return value in {"true", "1", "כן", "yes", "y", "admin", "מנהל"}
 
 def verify_login(email, password):
     users_df = get_all_users_df()
@@ -115,7 +122,7 @@ def create_new_user(new_email, new_password):
     if new_email in users_df["email"].values:
         return False, f"המשתמש '{new_email}' כבר קיים במערכת."
 
-    new_row = pd.DataFrame([{"email": new_email, "password": new_password}])
+    new_row = pd.DataFrame([{"email": new_email, "password": new_password, "מנהל": False}])
     updated_df = pd.concat([users_df, new_row], ignore_index=True)
     conn.update(worksheet="users", data=updated_df)
 
@@ -221,7 +228,7 @@ def get_events_for_user_on_date(user_email, target_date, target_time=None):
     return all_day_events
 
 def check_schedule(current_user, query_text):
-    is_admin = current_user in [clean_email(u) for u in ADMIN_USERS]
+    is_admin = is_user_admin(current_user)
     target_date, target_time = parse_hebrew_datetime(query_text)
 
     if re.search(r'מה יש לכולם', query_text):
@@ -279,7 +286,7 @@ def check_schedule(current_user, query_text):
     return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
 
 def render_schedule_chat(current_user):
-    is_admin = current_user in [clean_email(u) for u in ADMIN_USERS]
+    is_admin = is_user_admin(current_user)
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
@@ -404,7 +411,7 @@ if st.session_state.logged_in_user is None:
                     st.error(status_msg)
 else:
     current_user = st.session_state.logged_in_user
-    is_admin = current_user in [clean_email(u) for u in ADMIN_USERS]
+    is_admin = is_user_admin(current_user)
 
     col1, col2 = st.columns([4, 1])
     with col1:
