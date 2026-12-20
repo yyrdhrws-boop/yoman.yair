@@ -48,9 +48,12 @@ def get_all_users_df():
     try:
         df = db.users_frame()
         if df.empty:
-            return pd.DataFrame(columns=["email", "manager"])
+            return pd.DataFrame(columns=["email", "full_name", "manager"])
         df["email"] = df["email"].apply(clean_email)
-        return df[["email", "manager"]]
+        if "full_name" not in df.columns:
+            df["full_name"] = ""
+        df["full_name"] = df["full_name"].fillna("").astype(str)
+        return df[["email", "full_name", "manager"]]
     except Exception:
         logger.exception("Failed to read Supabase users")
         st.error("לא ניתן לקרוא את רשימת המשתמשים כרגע. לא בוצע שינוי בנתונים.")
@@ -80,9 +83,9 @@ def send_password_email(recipient_email):
         return False, "❌ שליחת קישור האיפוס נכשלה. בדוק את הגדרות המייל ונסה שוב."
 
 
-def create_new_user(new_email, new_password):
+def create_new_user(new_email, new_password, full_name):
     try:
-        return db.create_user(new_email, new_password)
+        return db.create_user(new_email, new_password, full_name)
     except Exception:
         logger.exception("Supabase user creation failed")
         return False, "יצירת המשתמש נכשלה. בדוק את יומן השגיאות."
@@ -209,12 +212,20 @@ def check_schedule(current_user, query_text):
             if extracted_word != "לי":
                 if not is_admin:
                     return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
-                # חיפוש התאמה לפי תחילת כתובת המייל של המשתמשים
-                prefix = extracted_word[1:].lower()
+                # חיפוש לפי שם פרטי או תחילת כתובת אימייל.
+                search_term = clean_text(extracted_word[1:]).lower()
                 users_df = get_all_users_df()
-                matched_emails = [e for e in users_df["email"].tolist() if e.startswith(prefix)]
-                if matched_emails:
-                    target_user = matched_emails[0]
+                matches = users_df[
+                    users_df["email"].str.startswith(search_term, na=False)
+                    | users_df["full_name"].str.lower().str.split().apply(lambda parts: search_term in parts)
+                ]
+                if len(matches) == 1:
+                    target_user = matches.iloc[0]["email"]
+                elif len(matches) > 1:
+                    names = [f'{row["full_name"] or row["email"]} ({row["email"]})' for _, row in matches.iterrows()]
+                    return "מצאתי כמה משתמשים מתאימים. נא לציין אימייל מלא: " + ", ".join(names)
+                else:
+                    return f"לא נמצא משתמש בשם או באימייל '{search_term}'."
 
     all_day_events = get_events_for_user_on_date(target_user, target_date, target_time, viewer_is_admin=is_admin)
     owner_label = "לך" if target_user == current_user else f"ל-'{target_user}'"
@@ -372,29 +383,51 @@ def render_admin_panel(current_user):
 
     st.subheader("👥 רשימת משתמשים קיימים")
     if not users_df.empty:
-        st.dataframe(users_df[["email"]], use_container_width=True, hide_index=True)
+        st.dataframe(users_df[["full_name", "email"]].rename(columns={"full_name": "שם", "email": "אימייל"}), use_container_width=True, hide_index=True)
     else:
         st.info("אין משתמשים רשומים בלשונית users.")
 
     st.divider()
     st.subheader("➕ הוספת משתמש חדש")
     with st.form("add_user_form", clear_on_submit=True):
+        new_name = st.text_input("שם המשתמש:")
         new_u = st.text_input("כתובת אימייל חדשה:")
-        new_p = st.text_input("סיסמה למשתמש החדש:")
+        new_p = st.text_input("סיסמה למשתמש החדש:", type="password")
         add_btn = st.form_submit_button("הוסף משתמש")
 
         if add_btn:
             clean_new_u = clean_email(new_u)
             clean_new_p = clean_text(new_p)
-            if not clean_new_u or "@" not in clean_new_u or not clean_new_p:
-                st.warning("יש להזין כתובת אימייל תקינה וסיסמה.")
+            if not clean_text(new_name) or not clean_new_u or "@" not in clean_new_u or not clean_new_p:
+                st.warning("יש להזין שם, כתובת אימייל תקינה וסיסמה.")
             else:
-                success, msg = create_new_user(clean_new_u, clean_new_p)
+                success, msg = create_new_user(clean_new_u, clean_new_p, clean_text(new_name))
                 if success:
                     st.success(msg)
                     st.rerun()
                 else:
                     st.error(msg)
+
+    st.divider()
+    st.subheader("✏️ עדכון שמות משתמשים קיימים")
+    if not users_df.empty:
+        name_user = st.selectbox("בחר משתמש לעדכון השם", users_df["email"].tolist(), key="name_user_email")
+        name_rows = users_df[users_df["email"] == name_user]
+        current_name = name_rows.iloc[0]["full_name"] if not name_rows.empty else ""
+        with st.form("update_user_name_form"):
+            updated_name = st.text_input("שם המשתמש", value=current_name)
+            update_name_btn = st.form_submit_button("שמור שם")
+            if update_name_btn:
+                if not clean_text(updated_name):
+                    st.warning("יש להזין שם.")
+                else:
+                    try:
+                        db.update_user_name(name_user, clean_text(updated_name))
+                        st.success("שם המשתמש עודכן.")
+                        st.rerun()
+                    except Exception:
+                        logger.exception("Failed to update user name")
+                        st.error("עדכון שם המשתמש נכשל.")
 
     st.divider()
     st.subheader("🗑️ מחיקת משתמש")
