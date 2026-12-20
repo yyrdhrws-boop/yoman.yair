@@ -418,25 +418,40 @@ def render_admin_panel(current_user):
                     st.error(msg)
 
     st.divider()
-    st.subheader("✏️ עדכון שמות משתמשים קיימים")
+    st.subheader("✏️ עדכון פרטי משתמש")
+    st.caption("כתובת האימייל נשארת קבועה. אפשר לעדכן שם, סיסמה או את שניהם.")
     if not users_df.empty:
-        name_user = st.selectbox("בחר משתמש לעדכון השם", users_df["email"].tolist(), key="name_user_email")
+        name_user = st.selectbox("בחר משתמש לעדכון", users_df["email"].tolist(), key="name_user_email")
         name_rows = users_df[users_df["email"] == name_user]
         current_name = name_rows.iloc[0]["full_name"] if not name_rows.empty else ""
-        with st.form("update_user_name_form"):
+        with st.form("update_user_profile_form"):
             updated_name = st.text_input("שם המשתמש", value=current_name)
-            update_name_btn = st.form_submit_button("שמור שם")
-            if update_name_btn:
+            updated_password = st.text_input(
+                "סיסמה חדשה (השאר ריק כדי לא לשנות)",
+                type="password",
+                help="הסיסמה החדשה חייבת להכיל לפחות 6 תווים.",
+            )
+            update_user_btn = st.form_submit_button("שמור פרטים")
+            if update_user_btn:
                 if not clean_text(updated_name):
                     st.warning("יש להזין שם.")
+                elif updated_password and len(updated_password) < 6:
+                    st.warning("הסיסמה חייבת להכיל לפחות 6 תווים.")
                 else:
                     try:
-                        db.update_user_name(name_user, clean_text(updated_name))
-                        st.success("שם המשתמש עודכן.")
-                        st.rerun()
+                        if not db.update_user_name(name_user, clean_text(updated_name)):
+                            st.error("לא ניתן לעדכן את שם המשתמש.")
+                        else:
+                            if updated_password:
+                                db.update_user_password(name_user, updated_password)
+                            st.success(
+                                "שם המשתמש והסיסמה עודכנו."
+                                if updated_password else "שם המשתמש עודכן. הסיסמה נשארה ללא שינוי."
+                            )
+                            st.rerun()
                     except Exception:
-                        logger.exception("Failed to update user name")
-                        st.error("עדכון שם המשתמש נכשל.")
+                        logger.exception("Failed to update user profile")
+                        st.error("עדכון פרטי המשתמש נכשל.")
 
     st.divider()
     st.subheader("🗑️ מחיקת משתמש")
