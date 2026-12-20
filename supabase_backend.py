@@ -38,8 +38,8 @@ def _data(response):
 
 
 def users_frame():
-    rows = _data(get_supabase().table("profiles").select("id,email,manager").order("email").execute())
-    return pd.DataFrame(rows, columns=["id", "email", "manager"])
+    rows = _data(get_supabase().table("profiles").select("id,email,full_name,manager").order("email").execute())
+    return pd.DataFrame(rows, columns=["id", "email", "full_name", "manager"])
 
 
 def user_id_for_email(email):
@@ -68,7 +68,7 @@ def verify_password(email, password):
         return False
 
 
-def create_user(email, password):
+def create_user(email, password, full_name=""):
     sb = get_supabase()
     existing = _data(sb.table("profiles").select("id").eq("email", email.lower()).limit(1).execute())
     if existing:
@@ -85,6 +85,7 @@ def create_user(email, password):
         sb.table("profiles").insert({
             "id": user.id,
             "email": email.lower(),
+            "full_name": full_name.strip(),
             "manager": False,
         }).execute()
     except Exception:
@@ -95,6 +96,11 @@ def create_user(email, password):
             logger.exception("Could not roll back Auth user %s", email)
         return False, "יצירת פרופיל המשתמש נכשלה. לא הושלמה יצירת המשתמש."
     return True, f"✅ המשתמש '{email}' נוסף בהצלחה."
+
+
+def update_user_name(email, full_name):
+    response = get_supabase().table("profiles").update({"full_name": full_name.strip()}).eq("email", email.lower()).execute()
+    return bool(_data(response))
 
 
 def delete_user(email):
