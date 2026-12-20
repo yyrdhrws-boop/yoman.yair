@@ -345,6 +345,29 @@ if st.session_state.logged_in_user is None:
     if "login_locked_until" not in st.session_state:
         st.session_state.login_locked_until = 0.0
     st.title("🔐 התחברות למערכת")
+    with st.expander("העברת נתונים ראשונית ל־Supabase (למנהל המערכת בלבד)"):
+        st.caption("הפעולה מעתיקה את הנתונים מ־Google Sheets ואינה מוחקת אותם.")
+        migration_token = st.text_input("קוד העברה", type="password", key="migration_token")
+        if st.button("העבר נתונים ל־Supabase", key="login_migration_button"):
+            expected_token = st.secrets.get("MIGRATION_TOKEN", "")
+            if not expected_token:
+                st.error("חסר MIGRATION_TOKEN ב־Streamlit Secrets.")
+            elif migration_token != expected_token:
+                st.error("קוד העברה שגוי.")
+            else:
+                with st.spinner("מעביר נתונים..."):
+                    try:
+                        result = db.migrate_google_sheets()
+                        st.success(
+                            f"ההעברה הסתיימה. משתמשים חדשים: {result['users_created']}; "
+                            f"משתמשים קיימים: {result['users_skipped']}; "
+                            f"אירועים אישיים: {result['events']}; "
+                            f"אירועים קבועים: {result['recurring_events']}."
+                        )
+                    except Exception:
+                        logger.exception("Initial migration failed")
+                        st.error("ההעברה נכשלה. Google Sheets לא שונה. בדוק את יומן השגיאות לפני ניסיון נוסף.")
+
     with st.form("login_form"):
         email_input = st.text_input("כתובת אימייל:")
         password_input = st.text_input("סיסמה:", type="password")
