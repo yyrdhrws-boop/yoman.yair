@@ -120,7 +120,12 @@ def create_new_user(new_email, new_password):
         conn.create(worksheet=new_email, data=empty_schedule)
     except Exception:
         logger.exception("Failed to create schedule worksheet for %s", new_email)
-        return False, "יצירת הגיליון האישי נכשלה. המשתמש לא נוסף; בדוק את הרשאות Google Sheets."
+        # החזרת users למצב הקודם כדי לא להשאיר משתמש ללא גיליון.
+        try:
+            conn.update(worksheet="users", data=users_df)
+        except Exception:
+            logger.exception("CRITICAL: failed to roll back users worksheet for %s", new_email)
+        return False, "יצירת הגיליון האישי נכשלה. בוצע ניסיון לבטל את הוספת המשתמש; בדוק את Google Sheets."
 
     st.cache_data.clear()
     return True, f"✅ המשתמש '{new_email}' נוסף בהצלחה ונפתח עבורו גיליון אישי!"
