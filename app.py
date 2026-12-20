@@ -64,25 +64,25 @@ def get_all_users_df():
     try:
         df = conn.read(worksheet="users", ttl=0).dropna(how="all")
         if df.empty:
-            return pd.DataFrame(columns=["email", "password", "מנהל"])
+            return pd.DataFrame(columns=["email", "password", "manager"])
         # תמיכה גם אם העמודה בגיליון נקראת email או username
         email_col = "email" if "email" in df.columns else "username"
         df["email"] = df[email_col].apply(clean_email)
         df["password"] = df["password"].apply(lambda x: clean_text(x).removesuffix(".0"))
-        if "מנהל" not in df.columns:
-            df["מנהל"] = False
-        return df[["email", "password", "מנהל"]]
+        if "manager" not in df.columns:
+            df["manager"] = False
+        return df[["email", "password", "manager"]]
     except Exception as e:
         st.error(f"שגיאה בקריאת לשונית users: {e}")
-        return pd.DataFrame(columns=["email", "password", "מנהל"])
+        return pd.DataFrame(columns=["email", "password", "manager"])
 
 def is_user_admin(email):
     users_df = get_all_users_df()
     match = users_df[users_df["email"] == clean_email(email)]
     if match.empty:
         return False
-    value = clean_text(match.iloc[0]["מנהל"]).lower()
-    return value in {"true", "1", "כן", "yes", "y", "admin", "מנהל"}
+    value = clean_text(match.iloc[0]["manager"]).lower()
+    return value in {"true", "1", "כן", "yes", "y", "admin", "manager"}
 
 def verify_login(email, password):
     users_df = get_all_users_df()
@@ -122,7 +122,7 @@ def create_new_user(new_email, new_password):
     if new_email in users_df["email"].values:
         return False, f"המשתמש '{new_email}' כבר קיים במערכת."
 
-    new_row = pd.DataFrame([{"email": new_email, "password": new_password, "מנהל": False}])
+    new_row = pd.DataFrame([{"email": new_email, "password": new_password, "manager": False}])
     updated_df = pd.concat([users_df, new_row], ignore_index=True)
     conn.update(worksheet="users", data=updated_df)
 
