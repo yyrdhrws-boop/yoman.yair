@@ -1,0 +1,301 @@
+import logging
+import re
+from datetime import date
+import pandas as pd
+import streamlit as st
+from supabase import create_client, ClientOptions
+
+logger = logging.getLogger(__name__)
+
+
+@st.cache_resource
+def get_supabase():
+    url = st.secrets["SUPABASE_URL"]
+    key = st.secrets["SUPABASE_KEY"]
+    return create_client(
+        url,
+        key,
+        options=ClientOptions(auto_refresh_token=False, persist_session=False),
+    )
+
+
+def _data(response):
+    return response.data or []
+
+
+def users_frame():
+    rows = _data(get_supabase().table("profiles").select("id,email,manager").order("email").execute())
+    return pd.DataFrame(rows, columns=["id", "email", "manager"])
+
+
+def user_id_for_email(email):
+    rows = _data(
+        get_supabase().table("profiles").select("id").eq("email", email.lower()).limit(1).execute()
+    )
+    return rows[0]["id"] if rows else None
+
+
+def is_manager(email):
+    rows = _data(
+        get_supabase().table("profiles").select("manager").eq("email", email.lower()).limit(1).execute()
+    )
+    return bool(rows and rows[0].get("manager"))
+
+
+def verify_password(email, password):
+    # A fresh client per login avoids sharing an authenticated session between Streamlit users.
+    from supabase import create_client
+    auth_client = create_client(st.secrets["SUPABASE_URL"], st.secrets["SUPABASE_KEY"])
+    try:
+        auth_client.auth.sign_in_with_password({"email": email.lower(), "password": password})
+        return True
+    except Exception:
+        return False
+
+
+def create_user(email, password):
+    sb = get_supabase()
+    existing = _data(sb.table("profiles").select("id").eq("email", email.lower()).limit(1).execute())
+    if existing:
+        return False, f"המשתמש '{email}' כבר קיים במערכת."
+    created = sb.auth.admin.create_user({
+        "email": email.lower(),
+        "password": password,
+        "email_confirm": True,
+    })
+    user = getattr(created, "user", None)
+    if user is None:
+        return False, "יצירת חשבון ההתחברות נכשלה."
+    try:
+        sb.table("profiles").insert({
+            "id": user.id,
+            "email": email.lower(),
+            "manager": False,
+        }).execute()
+    except Exception:
+        logger.exception("Could not create profile for %s; deleting auth user", email)
+        try:
+            sb.auth.admin.delete_user(user.id)
+        except Exception:
+            logger.exception("Could not roll back Auth user %s", email)
+        return False, "יצירת פרופיל המשתמש נכשלה. לא הושלמה יצירת המשתמש."
+    return True, f"✅ המשתמש '{email}' נוסף בהצלחה."
+
+
+def delete_user(email):
+    sb = get_supabase()
+    uid = user_id_for_email(email)
+    if not uid:
+        return False, "המשתמש לא נמצא במערכת."
+    try:
+        # Foreign-key cascade removes personal and recurring events.
+        sb.auth.admin.delete_user(uid)
+        return True, f"🗑️ המשתמש '{email}' וכל הנתונים המשויכים אליו נמחקו."
+    except Exception:
+        logger.exception("Supabase user deletion failed for %s", email)
+        return False, "מחיקת המשתמש נכשלה. לא בוצע שינוי יזום נוסף."
+
+
+def load_user_events(email):
+    uid = user_id_for_email(email)
+    if not uid:
+        return []
+    rows = _data(
+        get_supabase().table("schedule_events")
+        .select("event_date,event_time,description")
+        .eq("user_id", uid)
+        .order("event_date")
+        .order("event_time")
+        .execute()
+    )
+    return [
+        {
+            "date": str(row["event_date"])[:10],
+            "time": str(row["event_time"])[:5],
+            "description": row["description"],
+        }
+        for row in rows
+    ]
+
+
+def add_schedule_event(email, event_date, event_time, description):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("schedule_events").insert({
+        "user_id": uid,
+        "event_date": str(event_date),
+        "event_time": event_time,
+        "description": description,
+    }).execute()
+
+
+def load_recurring_events(email, day_name, day_number):
+    uid = user_id_for_email(email)
+    if not uid:
+        return []
+    rows = _data(
+        get_supabase().table("recurring_events")
+        .select("day,event_time,description")
+        .eq("user_id", uid)
+        .execute()
+    )
+    result = []
+    for row in rows:
+        if str(row["day"]).strip() in {str(day_number), day_name}:
+            result.append({
+                "time": str(row["event_time"])[:5],
+                "description": row["description"],
+            })
+    return result
+
+
+def send_recovery_email(email):
+    # Supabase creates a single-use recovery link; Gmail SMTP configured in Streamlit sends it.
+    sb = get_supabase()
+    generated = sb.auth.admin.generate_link({
+        "type": "recovery",
+        "email": email.lower(),
+    })
+    properties = getattr(generated, "properties", None)
+    action_link = getattr(properties, "action_link", None) if properties else None
+    if not action_link:
+        raise RuntimeError("Supabase did not return a recovery link")
+
+    smtp_user = st.secrets["email"]["sender_email"]
+    smtp_pass = st.secrets["email"]["app_password"]
+    from email.message import EmailMessage
+    import smtplib
+    msg = EmailMessage()
+    msg["Subject"] = 'איפוס סיסמה - עוזר לו"ז אישי'
+    msg["From"] = smtp_user
+    msg["To"] = email
+    msg.set_content(
+        "שלום,\n\nכדי לאפס את הסיסמה, פתח את הקישור החד-פעמי הבא:\n"
+        + action_link
+        + "\n\nאם לא ביקשת איפוס סיסמה, אפשר להתעלם מהודעה זו."
+    )
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+        smtp.login(smtp_user, smtp_pass)
+        smtp.send_message(msg)
+
+
+def migrate_google_sheets():
+    """
+    One-time import from the existing Google spreadsheet.
+    Existing Supabase profiles are skipped; event tables for imported users are
+    replaced to make a retry after an interrupted run safe.
+    """
+    import gspread
+
+    sb = get_supabase()
+    secrets_cfg = dict(st.secrets["connections"]["gsheets"])
+    spreadsheet_ref = secrets_cfg.pop("spreadsheet")
+    secrets_cfg.pop("type", None)
+    gc = gspread.service_account_from_dict(secrets_cfg)
+    spreadsheet = (
+        gc.open_by_url(spreadsheet_ref)
+        if str(spreadsheet_ref).startswith(("https://", "http://"))
+        else gc.open_by_key(str(spreadsheet_ref))
+    )
+
+    users_ws = spreadsheet.worksheet("users")
+    user_rows = users_ws.get_all_records()
+    if not user_rows:
+        raise RuntimeError("Google Sheets users worksheet is empty")
+    headers = list(user_rows[0].keys())
+    email_col = "email" if "email" in headers else "username"
+    if email_col not in headers or "password" not in headers:
+        raise RuntimeError("users worksheet must contain email and password columns")
+
+    imported = 0
+    skipped = 0
+    event_count = 0
+    recurring_count = 0
+    for row in user_rows:
+        email = str(row.get(email_col, "")).strip().lower()
+        password = str(row.get("password", "")).strip()
+        if not email or "@" not in email or not password:
+            skipped += 1
+            continue
+        manager_value = str(row.get("manager", "")).strip().lower()
+        manager = manager_value in {"true", "1", "yes", "y", "כן", "admin", "manager"}
+
+        existing = _data(sb.table("profiles").select("id").eq("email", email).limit(1).execute())
+        if existing:
+            uid = existing[0]["id"]
+            skipped += 1
+        else:
+            created = sb.auth.admin.create_user({
+                "email": email,
+                "password": password,
+                "email_confirm": True,
+            })
+            auth_user = getattr(created, "user", None)
+            if auth_user is None:
+                raise RuntimeError(f"Could not create Supabase Auth account for {email}")
+            uid = auth_user.id
+            sb.table("profiles").insert({
+                "id": uid,
+                "email": email,
+                "manager": manager,
+            }).execute()
+            imported += 1
+
+        # Preserve the manager flag from the source sheet.
+        sb.table("profiles").update({"manager": manager}).eq("id", uid).execute()
+
+        try:
+            schedule_ws = spreadsheet.worksheet(email)
+            schedule_rows = schedule_ws.get_all_records()
+        except gspread.WorksheetNotFound:
+            schedule_rows = []
+        sb.table("schedule_events").delete().eq("user_id", uid).execute()
+        payload = []
+        for event in schedule_rows:
+            event_date = str(event.get("date", "")).strip()[:10]
+            event_time = str(event.get("time", "")).strip()[:5]
+            description = str(event.get("description", "")).strip()
+            if event_date and event_time and description:
+                payload.append({
+                    "user_id": uid,
+                    "event_date": event_date,
+                    "event_time": event_time,
+                    "description": description,
+                })
+        if payload:
+            sb.table("schedule_events").insert(payload).execute()
+            event_count += len(payload)
+
+        try:
+            recurring_ws = spreadsheet.worksheet("recurring_events")
+            recurring_rows = recurring_ws.get_all_records()
+        except gspread.WorksheetNotFound:
+            recurring_rows = []
+        # Import recurring events for this user; delete first to make retries safe.
+        sb.table("recurring_events").delete().eq("user_id", uid).execute()
+        recurring_payload = []
+        for event in recurring_rows:
+            event_email = str(event.get("email", "")).strip().lower()
+            if event_email != email:
+                continue
+            day = str(event.get("day", "")).strip()
+            event_time = str(event.get("time", "")).strip()[:5]
+            description = str(event.get("description", "")).strip()
+            if day and event_time and description:
+                recurring_payload.append({
+                    "user_id": uid,
+                    "day": day,
+                    "event_time": event_time,
+                    "description": description,
+                })
+        if recurring_payload:
+            sb.table("recurring_events").insert(recurring_payload).execute()
+            recurring_count += len(recurring_payload)
+
+    return {
+        "users_created": imported,
+        "users_skipped": skipped,
+        "events": event_count,
+        "recurring_events": recurring_count,
+    }
