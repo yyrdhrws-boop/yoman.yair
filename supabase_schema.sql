@@ -4,6 +4,7 @@
 create table if not exists public.profiles (
   id uuid primary key references auth.users(id) on delete cascade,
   email text not null unique,
+  full_name text not null default '',
   manager boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -38,6 +39,9 @@ alter table public.user_recurring_events enable row level security;
 
 -- The Streamlit server uses the Supabase Secret/service-role key.
 -- That key bypasses RLS and must never be exposed to browser/client code.
+
+-- Upgrade existing installations with a display-name column.
+alter table public.profiles add column if not exists full_name text not null default '';
 
 -- Allow the trusted Streamlit server (service_role key) to access these tables.
 -- Do not grant these privileges to anon or authenticated.
