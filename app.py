@@ -6,12 +6,19 @@ import streamlit as st
 from streamlit_gsheets import GSheetsConnection
 
 st.set_page_config(page_title="עוזר לו\"ז אישי", page_icon="📅")
-st.title("📅 עוזר לו\"ז אישי")
+
+# יישור האפליקציה מימין לשמאל (RTL) לנוחות בעברית
+st.markdown("""
+    <style>
+    .stApp { direction: rtl; text-align: right; }
+    .stTextInput input, .stChatInput textarea { direction: rtl; text-align: right; }
+    </style>
+""", unsafe_allow_html=True)
 
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
-
 conn = st.connection("gsheets", type=GSheetsConnection)
 
+# לו"ז שבועי קבוע לפי שם משתמש
 USER_WEEKLY_EVENTS = {
     "יאיר": {
         0: [{"time": "18:00", "description": "אור ההר (קבוע)"}],
@@ -37,31 +44,48 @@ DAYS_MAP = {
     "שישי": 4, "שבת": 5, "ראשון": 6
 }
 
+if "logged_in_user" not in st.session_state:
+    st.session_state.logged_in_user = None
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
 def clean_text(text):
+    if pd.isna(text):
+        return ""
     cleaned = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', str(text))
     return " ".join(cleaned.split())
 
-def load_events_from_sheet():
+def verify_login(username, password):
     try:
-        df = conn.read(ttl=0)
+        users_df = conn.read(worksheet="users", ttl=0).dropna(how="all")
+        for _, row in users_df.iterrows():
+            db_user = clean_text(row.get("username", ""))
+            # מסיר .0 אם גוגל שיטס קרא לסיסמה מספרית כעשרונית
+            db_pass = clean_text(row.get("password", "")).removesuffix(".0")
+            if db_user == username and db_pass == password:
+                return True
+        return False
+    except Exception as e:
+        st.error(f"שגיאה בגישה ללשונית users: {e}")
+        return False
+
+def load_user_events(username):
+    try:
+        df = conn.read(worksheet=username, ttl=0)
         df = df.dropna(how="all")
         if df.empty:
             return []
         records = []
         for _, row in df.iterrows():
-            u = clean_text(row.get("username", ""))
-            d = clean_text(row.get("date", ""))[:10] # לוקח רק YYYY-MM-DD
-            t = clean_text(row.get("time", ""))[:5]  # לוקח רק HH:MM
-            if len(t) == 4 and t[1] == ":": # מתקן 8:00 ל-08:00
+            d = clean_text(row.get("date", ""))[:10]
+            t = clean_text(row.get("time", ""))[:5]
+            if len(t) == 4 and t[1] == ":":
                 t = "0" + t
             desc = clean_text(row.get("description", ""))
-            records.append({"username": u, "date": d, "time": t, "description": desc})
+            records.append({"date": d, "time": t, "description": desc})
         return records
-    except Exception as e:
-        st.error(f"שגיאה בקריאה מהגיליון: {e}")
+    except Exception:
+        # אם הלשונית של המשתמש עדיין לא קיימת, מחזיר רשימה ריקה
         return []
 
 def parse_hebrew_datetime(text):
@@ -101,40 +125,40 @@ def add_event(username, text):
         return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
         
     date_str = target_date.strftime("%Y-%m-%d")
-    
-    try:
-        existing_df = conn.read(ttl=0).dropna(how="all")
-    except Exception:
-        existing_df = pd.DataFrame(columns=["username", "date", "time", "description"])
-        
     new_row = pd.DataFrame([{
-        "username": username,
         "date": date_str,
         "time": target_time,
         "description": text
     }])
-    updated_df = pd.concat([existing_df, new_row], ignore_index=True)
-    conn.update(data=updated_df)
-    st.cache_data.clear()
     
-    return f"✅ נשמר בענן עבור '{username}': '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
+    try:
+        existing_df = conn.read(worksheet=username, ttl=0).dropna(how="all")
+        updated_df = pd.concat([existing_df, new_row], ignore_index=True)
+        conn.update(worksheet=username, data=updated_df)
+    except Exception:
+        # אם ללשונית של המשתמש טרם נוצרה כרטיסייה בגיליון, יוצר אותה אוטומטית
+        conn.create(worksheet=username, data=new_row)
+        
+    st.cache_data.clear()
+    return f"✅ נשמר בלשונית האישית שלך ('{username}'): '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
 
 def check_schedule(current_user, query_text):
-    target_user = current_user
+    # חסימת צפייה בלו"ז של משתמשים אחרים
     other_user_match = re.search(r'מה יש (ל[^\s\?]+)', query_text)
     if other_user_match:
         extracted_word = other_user_match.group(1)
-        if extracted_word != "לי":
-            target_user = extracted_word[1:]
+        if extracted_word != "לי" and extracted_word[1:] != current_user:
+            return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
 
     target_date, target_time = parse_hebrew_datetime(query_text)
     date_str = target_date.strftime("%Y-%m-%d")
     day_of_week = target_date.weekday()
     
-    all_saved_events = load_events_from_sheet()
-    personal_events = [e for e in all_saved_events if e["username"] == target_user and e["date"] == date_str]
+    # טעינה אך ורק מתוך הלשונית האישית של המשתמש המחובר
+    all_saved_events = load_user_events(current_user)
+    personal_events = [e for e in all_saved_events if e["date"] == date_str]
     
-    user_recurring_schedule = USER_WEEKLY_EVENTS.get(target_user, {})
+    user_recurring_schedule = USER_WEEKLY_EVENTS.get(current_user, {})
     recurring_events = user_recurring_schedule.get(day_of_week, [])
     
     all_day_events = sorted(personal_events + recurring_events, key=lambda x: x["time"])
@@ -142,30 +166,65 @@ def check_schedule(current_user, query_text):
     if target_time:
         matching = [e for e in all_day_events if e["time"] == target_time]
         if not matching:
-            return f"אין אירועים עבור '{target_user}' בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
-        return f"📅 האירועים של '{target_user}' בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in matching])
+            return f"אין לך אירועים בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
+        return f"📅 האירועים שלך בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in matching])
         
     if not all_day_events:
-        return f"אין אירועים מתוכננים עבור '{target_user}' ליום זה ({target_date.strftime('%d/%m/%Y')})."
-    return f"📅 האירועים של '{target_user}' ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
+        return f"אין לך אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
+    return f"📅 האירועים שלך ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
 
-current_user = clean_text(st.text_input("שם משתמש פעיל:", value="יאיר"))
+# ==========================================
+# מסך 1: מסך התחברות (אם המשתמש לא מחובר)
+# ==========================================
+if st.session_state.logged_in_user is None:
+    st.title("🔐 התחברות למערכת")
+    with st.form("login_form"):
+        username_input = st.text_input("שם משתמש:")
+        password_input = st.text_input("סיסמה:", type="password")
+        submit_button = st.form_submit_button("התחבר")
+        
+        if submit_button:
+            clean_user = clean_text(username_input)
+            clean_pass = clean_text(password_input)
+            if not clean_user or not clean_pass:
+                st.warning("נא להזין שם משתמש וסיסמה.")
+            elif verify_login(clean_user, clean_pass):
+                st.session_state.logged_in_user = clean_user
+                st.session_state.messages = []
+                st.rerun()
+            else:
+                st.error("❌ שם משתמש או סיסמה שגויים.")
 
-for msg in st.session_state.messages:
-    with st.chat_message(msg["role"]):
-        st.markdown(msg["content"])
+# ==========================================
+# מסך 2: אפליקציית הלו"ז האישית (לאחר התחברות)
+# ==========================================
+else:
+    current_user = st.session_state.logged_in_user
+    
+    col1, col2 = st.columns([4, 1])
+    with col1:
+        st.title(f"📅 שלום, {current_user}")
+    with col2:
+        if st.button("התנתק"):
+            st.session_state.logged_in_user = None
+            st.session_state.messages = []
+            st.rerun()
 
-if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לבנימין מחר?' או 'בשלישי ב-16:00 רופא')..."):
-    clean_prompt = clean_text(prompt)
-    st.session_state.messages.append({"role": "user", "content": clean_prompt})
-    with st.chat_message("user"):
-        st.markdown(clean_prompt)
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
 
-    if "מה יש" in clean_prompt or "?" in clean_prompt:
-        response = check_schedule(current_user, clean_prompt)
-    else:
-        response = add_event(current_user, clean_prompt)
+    if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."):
+        clean_prompt = clean_text(prompt)
+        st.session_state.messages.append({"role": "user", "content": clean_prompt})
+        with st.chat_message("user"):
+            st.markdown(clean_prompt)
 
-    st.session_state.messages.append({"role": "assistant", "content": response})
-    with st.chat_message("assistant"):
-        st.markdown(response)
+        if "מה יש" in clean_prompt or "?" in clean_prompt:
+            response = check_schedule(current_user, clean_prompt)
+        else:
+            response = add_event(current_user, clean_prompt)
+
+        st.session_state.messages.append({"role": "assistant", "content": response})
+        with st.chat_message("assistant"):
+            st.markdown(response)
