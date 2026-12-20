@@ -49,7 +49,7 @@ def clean_email(email):
 
 def get_all_users_df():
     try:
-        df = conn.read(worksheet="users", ttl=0).dropna(how="all")
+        df = conn.read(worksheet="users", ttl=30).dropna(how="all")
         if df.empty:
             return pd.DataFrame(columns=["email", "password", "manager"])
         # תמיכה גם אם העמודה בגיליון נקראת email או username
@@ -143,7 +143,7 @@ def delete_user(email_to_delete):
     try:
         # קוראים ושומרים את הנתונים לפני שינוי כלשהו.
         try:
-            schedule_df = conn.read(worksheet=email_to_delete, ttl=0).dropna(how="all")
+            schedule_df = conn.read(worksheet=email_to_delete, ttl=30).dropna(how="all")
         except Exception:
             logger.exception("Could not read schedule worksheet for %s", email_to_delete)
             return False, "לא ניתן לקרוא את הגיליון האישי. המחיקה בוטלה כדי למנוע אובדן מידע חלקי."
@@ -214,7 +214,7 @@ def delete_user(email_to_delete):
 
 def load_user_events(user_email):
     try:
-        df = conn.read(worksheet=user_email, ttl=0).dropna(how="all")
+        df = conn.read(worksheet=user_email, ttl=30).dropna(how="all")
         if df.empty:
             return []
         records = []
@@ -275,7 +275,7 @@ def add_event(user_email, text):
     }])
 
     try:
-        existing_df = conn.read(worksheet=user_email, ttl=0).dropna(how="all")
+        existing_df = conn.read(worksheet=user_email, ttl=30).dropna(how="all")
         updated_df = pd.concat([existing_df, new_row], ignore_index=True)
         conn.update(worksheet=user_email, data=updated_df)
     except Exception:
@@ -286,7 +286,7 @@ def add_event(user_email, text):
 
 def load_recurring_events(user_email, day_of_week):
     try:
-        df = conn.read(worksheet="recurring_events", ttl=0).dropna(how="all")
+        df = conn.read(worksheet="recurring_events", ttl=30).dropna(how="all")
         required = {"email", "day", "time", "description"}
         if not required.issubset(set(df.columns)):
             return []
