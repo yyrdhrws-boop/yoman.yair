@@ -214,6 +214,12 @@ def load_recurring_events(user_email, day_of_week):
             })
         return events
     except Exception:
+        # אם הגיליון עדיין לא קיים, ניצור אותו עם כותרות מוכנות למילוי.
+        try:
+            empty_df = pd.DataFrame(columns=["email", "day", "time", "description"])
+            conn.create(worksheet="recurring_events", data=empty_df)
+        except Exception:
+            pass
         return []
 
 def get_events_for_user_on_date(user_email, target_date, target_time=None, viewer_is_admin=False):
