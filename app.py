@@ -149,10 +149,14 @@ def delete_user(email_to_delete):
             return False, "לא ניתן לקרוא את הגיליון האישי. המחיקה בוטלה כדי למנוע אובדן מידע חלקי."
 
         secrets_cfg = dict(st.secrets["connections"]["gsheets"])
-        spreadsheet_id = secrets_cfg.pop("spreadsheet")
+        spreadsheet_ref = secrets_cfg.pop("spreadsheet")
         secrets_cfg.pop("type", None)
         gc = gspread.service_account_from_dict(secrets_cfg)
-        spreadsheet = gc.open_by_key(spreadsheet_id)
+        # Streamlit GSheets secrets בדרך כלל מכילים URL; אם הוגדר ID בלבד, נשתמש בו כמפתח.
+        if str(spreadsheet_ref).startswith(("https://", "http://")):
+            spreadsheet = gc.open_by_url(spreadsheet_ref)
+        else:
+            spreadsheet = gc.open_by_key(str(spreadsheet_ref))
 
         # מסירים גם אירועים קבועים המשויכים למשתמש, אם הגיליון קיים.
         try:
