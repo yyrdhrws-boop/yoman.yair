@@ -223,6 +223,21 @@ def migrate_google_sheets():
     if email_col not in headers or "password" not in headers:
         raise RuntimeError("users worksheet must contain email and password columns")
 
+    # Validate all source passwords before importing anything in this run.
+    # Supabase Auth requires passwords of at least six characters.
+    weak_password_emails = []
+    for row in user_rows:
+        candidate_email = str(row.get(email_col, "")).strip().lower()
+        candidate_password = str(row.get("password", "")).strip()
+        if candidate_email and "@" in candidate_email and candidate_password and len(candidate_password) < 6:
+            weak_password_emails.append(candidate_email)
+    if weak_password_emails:
+        raise RuntimeError(
+            "ההעברה נעצרה לפני תחילת הייבוא: נמצאו סיסמאות קצרות מ־6 תווים "
+            "בגיליון users עבור: " + ", ".join(weak_password_emails) +
+            ". יש לעדכן את הסיסמאות בגיליון ל־6 תווים לפחות ולנסות שוב."
+        )
+
     imported = 0
     skipped = 0
     event_count = 0
