@@ -97,7 +97,7 @@ def load_user_events(email):
     if not uid:
         return []
     rows = _data(
-        get_supabase().table("schedule_events")
+        get_supabase().table("user_schedule_events")
         .select("event_date,event_time,description")
         .eq("user_id", uid)
         .order("event_date")
@@ -118,7 +118,7 @@ def add_schedule_event(email, event_date, event_time, description):
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
-    get_supabase().table("schedule_events").insert({
+    get_supabase().table("user_schedule_events").insert({
         "user_id": uid,
         "event_date": str(event_date),
         "event_time": event_time,
@@ -131,7 +131,7 @@ def load_recurring_events(email, day_name, day_number):
     if not uid:
         return []
     rows = _data(
-        get_supabase().table("recurring_events")
+        get_supabase().table("user_recurring_events")
         .select("day,event_time,description")
         .eq("user_id", uid)
         .execute()
@@ -246,7 +246,7 @@ def migrate_google_sheets():
             schedule_rows = schedule_ws.get_all_records()
         except gspread.WorksheetNotFound:
             schedule_rows = []
-        sb.table("schedule_events").delete().eq("user_id", uid).execute()
+        sb.table("user_schedule_events").delete().eq("user_id", uid).execute()
         payload = []
         for event in schedule_rows:
             event_date = str(event.get("date", "")).strip()[:10]
@@ -260,7 +260,7 @@ def migrate_google_sheets():
                     "description": description,
                 })
         if payload:
-            sb.table("schedule_events").insert(payload).execute()
+            sb.table("user_schedule_events").insert(payload).execute()
             event_count += len(payload)
 
         try:
@@ -269,7 +269,7 @@ def migrate_google_sheets():
         except gspread.WorksheetNotFound:
             recurring_rows = []
         # Import recurring events for this user; delete first to make retries safe.
-        sb.table("recurring_events").delete().eq("user_id", uid).execute()
+        sb.table("user_recurring_events").delete().eq("user_id", uid).execute()
         recurring_payload = []
         for event in recurring_rows:
             event_email = str(event.get("email", "")).strip().lower()
@@ -286,7 +286,7 @@ def migrate_google_sheets():
                     "description": description,
                 })
         if recurring_payload:
-            sb.table("recurring_events").insert(recurring_payload).execute()
+            sb.table("user_recurring_events").insert(recurring_payload).execute()
             recurring_count += len(recurring_payload)
 
     return {
