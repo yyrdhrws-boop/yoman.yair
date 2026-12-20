@@ -165,6 +165,58 @@ def load_recurring_events(email, day_name, day_number):
     return result
 
 
+def list_recurring_events():
+    """Return all recurring events with their owning email for manager administration."""
+    sb = get_supabase()
+    profiles = _data(sb.table("profiles").select("id,email").execute())
+    email_by_id = {row["id"]: row["email"] for row in profiles}
+    rows = _data(
+        sb.table("user_recurring_events")
+        .select("id,user_id,day,event_time,description")
+        .order("day")
+        .order("event_time")
+        .execute()
+    )
+    return [
+        {
+            "id": row["id"],
+            "email": email_by_id.get(row["user_id"], ""),
+            "day": row["day"],
+            "time": str(row["event_time"])[:5],
+            "description": row["description"],
+        }
+        for row in rows
+    ]
+
+
+def add_recurring_event(email, day, event_time, description):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("user_recurring_events").insert({
+        "user_id": uid,
+        "day": day,
+        "event_time": event_time,
+        "description": description.strip(),
+    }).execute()
+
+
+def update_recurring_event(event_id, email, day, event_time, description):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("user_recurring_events").update({
+        "user_id": uid,
+        "day": day,
+        "event_time": event_time,
+        "description": description.strip(),
+    }).eq("id", int(event_id)).execute()
+
+
+def delete_recurring_event(event_id):
+    get_supabase().table("user_recurring_events").delete().eq("id", int(event_id)).execute()
+
+
 def send_recovery_email(email):
     # Supabase creates a single-use recovery link; Gmail SMTP configured in Streamlit sends it.
     sb = get_supabase()
