@@ -2,13 +2,11 @@ import re
 import smtplib
 import logging
 import time
-import gspread
-from email.message import EmailMessage
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
-from streamlit_gsheets import GSheetsConnection
+import supabase_backend as db
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -24,7 +22,6 @@ st.markdown("""
 """, unsafe_allow_html=True)
 
 ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
-conn = st.connection("gsheets", type=GSheetsConnection)
 
 # לו"ז שבועי קבוע לפי כתובת אימייל (עדכן כאן את כתובות המייל המדויקות)
 
@@ -49,191 +46,63 @@ def clean_email(email):
 
 def get_all_users_df():
     try:
-        df = conn.read(worksheet="users", ttl=30).dropna(how="all")
+        df = db.users_frame()
         if df.empty:
-            return pd.DataFrame(columns=["email", "password", "manager"])
-        # תמיכה גם אם העמודה בגיליון נקראת email או username
-        email_col = "email" if "email" in df.columns else "username"
-        df["email"] = df[email_col].apply(clean_email)
-        df["password"] = df["password"].apply(lambda x: clean_text(x).removesuffix(".0"))
-        if "manager" not in df.columns:
-            df["manager"] = False
-        return df[["email", "password", "manager"]]
+            return pd.DataFrame(columns=["email", "manager"])
+        df["email"] = df["email"].apply(clean_email)
+        return df[["email", "manager"]]
     except Exception:
-        logger.exception("Failed to read users worksheet")
-        st.error("לא ניתן לקרוא את רשימת המשתמשים כרגע. פעולות שמשנות נתונים נחסמו כדי למנוע אובדן מידע.")
-        raise RuntimeError("Users worksheet unavailable")
+        logger.exception("Failed to read Supabase users")
+        st.error("לא ניתן לקרוא את רשימת המשתמשים כרגע. לא בוצע שינוי בנתונים.")
+        raise RuntimeError("Supabase users unavailable")
+
 
 def is_user_admin(email):
-    users_df = get_all_users_df()
-    match = users_df[users_df["email"] == clean_email(email)]
-    if match.empty:
-        return False
-    value = clean_text(match.iloc[0]["manager"]).lower()
-    return value in {"true", "1", "כן", "yes", "y", "admin", "manager"}
+    try:
+        return db.is_manager(clean_email(email))
+    except Exception:
+        logger.exception("Failed to read manager permission")
+        raise RuntimeError("Could not verify manager permission")
+
 
 def verify_login(email, password):
-    users_df = get_all_users_df()
-    match = users_df[(users_df["email"] == email) & (users_df["password"] == password)]
-    return not match.empty
+    return db.verify_password(clean_email(email), password)
+
 
 def send_password_email(recipient_email):
-    users_df = get_all_users_df()
-    match = users_df[users_df["email"] == recipient_email]
-    if match.empty:
-        return False, "❌ כתובת האימייל הזו אינה רשומה במערכת."
-
-    user_password = match.iloc[0]["password"]
-
     try:
-        smtp_user = st.secrets["email"]["sender_email"]
-        smtp_pass = st.secrets["email"]["app_password"]
+        if not db.user_id_for_email(recipient_email):
+            return False, "❌ כתובת האימייל הזו אינה רשומה במערכת."
+        db.send_recovery_email(recipient_email)
+        return True, "✅ נשלח אליך מייל עם קישור חד-פעמי לאיפוס הסיסמה."
     except Exception:
-        return False, "⚠️ שירות שליחת המיילים טרם הוגדר בהגדרות האתר (Secrets)."
+        logger.exception("Password recovery failed")
+        return False, "❌ שליחת קישור האיפוס נכשלה. בדוק את הגדרות המייל ונסה שוב."
 
-    try:
-        msg = EmailMessage()
-        msg["Subject"] = 'שחזור סיסמה - עוזר לו"ז אישי'
-        msg["From"] = smtp_user
-        msg["To"] = recipient_email
-        msg.set_content(f'שלום,\n\nהסיסמה שלך להתחברות למערכת הלו"ז האישי היא: {user_password}\n\nבברכה,\nמערכת הלו"ז')
-
-        with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
-            smtp.login(smtp_user, smtp_pass)
-            smtp.send_message(msg)
-        return True, f"✅ הסיסמה נשלחה לכתובת {recipient_email}! בדוק את תיבת הדואר הנכנס (וגם את תיקיית הספאם)."
-    except Exception:
-        logger.exception("Password email delivery failed")
-        return False, "❌ שליחת המייל נכשלה. נסה שוב מאוחר יותר או פנה למנהל המערכת."
 
 def create_new_user(new_email, new_password):
-    users_df = get_all_users_df()
-    if new_email in users_df["email"].values:
-        return False, f"המשתמש '{new_email}' כבר קיים במערכת."
-
-    new_row = pd.DataFrame([{"email": new_email, "password": new_password, "manager": False}])
-    updated_df = pd.concat([users_df, new_row], ignore_index=True)
-    conn.update(worksheet="users", data=updated_df)
-
     try:
-        empty_schedule = pd.DataFrame(columns=["date", "time", "description"])
-        conn.create(worksheet=new_email, data=empty_schedule)
+        return db.create_user(new_email, new_password)
     except Exception:
-        logger.exception("Failed to create schedule worksheet for %s", new_email)
-        # החזרת users למצב הקודם כדי לא להשאיר משתמש ללא גיליון.
-        try:
-            conn.update(worksheet="users", data=users_df)
-        except Exception:
-            logger.exception("CRITICAL: failed to roll back users worksheet for %s", new_email)
-        return False, "יצירת הגיליון האישי נכשלה. בוצע ניסיון לבטל את הוספת המשתמש; בדוק את Google Sheets."
+        logger.exception("Supabase user creation failed")
+        return False, "יצירת המשתמש נכשלה. בדוק את יומן השגיאות."
 
-    st.cache_data.clear()
-    return True, f"✅ המשתמש '{new_email}' נוסף בהצלחה ונפתח עבורו גיליון אישי!"
 
 def delete_user(email_to_delete):
-    users_df = get_all_users_df()
-    if email_to_delete not in users_df["email"].values:
-        return False, "המשתמש לא נמצא ברשימת המשתמשים."
-
-    schedule_df = None
-    recurring_ws = None
-    recurring_backup = None
-    recurring_changed = False
-    schedule_deleted = False
     try:
-        # קוראים ושומרים את הנתונים לפני שינוי כלשהו.
-        try:
-            schedule_df = conn.read(worksheet=email_to_delete, ttl=30).dropna(how="all")
-        except Exception:
-            logger.exception("Could not read schedule worksheet for %s", email_to_delete)
-            return False, "לא ניתן לקרוא את הגיליון האישי. המחיקה בוטלה כדי למנוע אובדן מידע חלקי."
-
-        secrets_cfg = dict(st.secrets["connections"]["gsheets"])
-        spreadsheet_ref = secrets_cfg.pop("spreadsheet")
-        secrets_cfg.pop("type", None)
-        gc = gspread.service_account_from_dict(secrets_cfg)
-        # Streamlit GSheets secrets בדרך כלל מכילים URL; אם הוגדר ID בלבד, נשתמש בו כמפתח.
-        if str(spreadsheet_ref).startswith(("https://", "http://")):
-            spreadsheet = gc.open_by_url(spreadsheet_ref)
-        else:
-            spreadsheet = gc.open_by_key(str(spreadsheet_ref))
-
-        # מסירים גם אירועים קבועים המשויכים למשתמש, אם הגיליון קיים.
-        try:
-            recurring_ws = spreadsheet.worksheet("recurring_events")
-            recurring_backup = recurring_ws.get_all_values()
-            if recurring_backup:
-                headers = recurring_backup[0]
-                if "email" in headers:
-                    email_idx = headers.index("email")
-                    kept_rows = [headers] + [
-                        row for row in recurring_backup[1:]
-                        if len(row) <= email_idx or clean_email(row[email_idx]) != clean_email(email_to_delete)
-                    ]
-                    if len(kept_rows) != len(recurring_backup):
-                        recurring_ws.clear()
-                        recurring_ws.update(kept_rows)
-                        recurring_changed = True
-        except gspread.WorksheetNotFound:
-            recurring_ws = None
-
-        # מוחקים את הגיליון האישי.
-        try:
-            worksheet = spreadsheet.worksheet(email_to_delete)
-            spreadsheet.del_worksheet(worksheet)
-            schedule_deleted = True
-        except gspread.WorksheetNotFound:
-            pass
-
-        # מסירים את המשתמש מהרשימה רק לאחר מחיקת הנתונים.
-        updated_df = users_df[users_df["email"] != email_to_delete]
-        try:
-            conn.update(worksheet="users", data=updated_df)
-        except Exception:
-            logger.exception("Failed to update users worksheet after deleting data for %s", email_to_delete)
-            raise RuntimeError("Could not update users worksheet")
-
-        st.cache_data.clear()
-        return True, f"🗑️ המשתמש '{email_to_delete}', הגיליון האישי שלו והאירועים הקבועים המשויכים אליו נמחקו."
-
+        return db.delete_user(email_to_delete)
     except Exception:
-        logger.exception("User deletion failed for %s; attempting rollback", email_to_delete)
-        # ניסיון שחזור כדי לא להשאיר מחיקה חלקית במקרה של כשל.
-        if schedule_deleted and schedule_df is not None:
-            try:
-                conn.create(worksheet=email_to_delete, data=schedule_df)
-            except Exception:
-                logger.exception("CRITICAL: failed to restore schedule worksheet for %s", email_to_delete)
-        if recurring_changed and recurring_ws is not None and recurring_backup is not None:
-            try:
-                recurring_ws.clear()
-                recurring_ws.update(recurring_backup)
-            except Exception:
-                logger.exception("CRITICAL: failed to restore recurring events for %s", email_to_delete)
-        try:
-            conn.update(worksheet="users", data=users_df)
-        except Exception:
-            logger.exception("CRITICAL: failed to restore users worksheet after deletion failure")
-        return False, "מחיקת המשתמש נכשלה. בוצע ניסיון לשחזר נתונים שנמחקו; בדוק את Google Sheets ואת יומן השגיאות."
+        logger.exception("Supabase user deletion failed")
+        return False, "מחיקת המשתמש נכשלה. לא בוצע שינוי נוסף."
+
 
 def load_user_events(user_email):
     try:
-        df = conn.read(worksheet=user_email, ttl=30).dropna(how="all")
-        if df.empty:
-            return []
-        records = []
-        for _, row in df.iterrows():
-            d = clean_text(row.get("date", ""))[:10]
-            t = clean_text(row.get("time", ""))[:5]
-            if len(t) == 4 and t[1] == ":":
-                t = "0" + t
-            desc = clean_text(row.get("description", ""))
-            records.append({"date": d, "time": t, "description": desc})
-        return records
+        return db.load_user_events(user_email)
     except Exception:
-        logger.exception("Failed to load schedule for %s", user_email)
+        logger.exception("Failed to load Supabase schedule for %s", user_email)
         st.error("לא ניתן לטעון את הלו״ז כרגע. לא בוצע שינוי בנתונים.")
-        raise RuntimeError("Schedule worksheet unavailable")
+        raise RuntimeError("Schedule unavailable")
 
 def parse_hebrew_datetime(text):
     now = datetime.now(ISRAEL_TZ)
@@ -270,48 +139,22 @@ def add_event(user_email, text):
     target_date, target_time = parse_hebrew_datetime(text)
     if not target_time:
         return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
-
-    date_str = target_date.strftime("%Y-%m-%d")
-    new_row = pd.DataFrame([{
-        "date": date_str,
-        "time": target_time,
-        "description": text
-    }])
-
     try:
-        existing_df = conn.read(worksheet=user_email, ttl=30).dropna(how="all")
-        updated_df = pd.concat([existing_df, new_row], ignore_index=True)
-        conn.update(worksheet=user_email, data=updated_df)
+        db.add_schedule_event(user_email, target_date, target_time, text)
+        return f"✅ נשמר בלו״ז שלך: '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
     except Exception:
-        conn.create(worksheet=user_email, data=new_row)
+        logger.exception("Failed to save event for %s", user_email)
+        return "❌ שמירת האירוע נכשלה. נסה שוב מאוחר יותר."
 
-    st.cache_data.clear()
-    return f"✅ נשמר בלשונית האישית שלך ('{user_email}'): '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
 
 def load_recurring_events(user_email, day_of_week):
+    day_names = {v: k for k, v in DAYS_MAP.items()}
     try:
-        df = conn.read(worksheet="recurring_events", ttl=30).dropna(how="all")
-        required = {"email", "day", "time", "description"}
-        if not required.issubset(set(df.columns)):
-            return []
-        day_names = {v: k for k, v in DAYS_MAP.items()}
-        day_name = day_names[day_of_week]
-        events = []
-        for _, row in df.iterrows():
-            row_day = clean_text(row["day"])
-            if row_day not in {str(day_of_week), day_name}:
-                continue
-            if clean_email(row["email"]) != clean_email(user_email):
-                continue
-            events.append({
-                "time": clean_text(row["time"])[:5],
-                "description": clean_text(row["description"])
-            })
-        return events
+        return db.load_recurring_events(user_email, day_names[day_of_week], day_of_week)
     except Exception:
-        logger.exception("Failed to load recurring_events worksheet")
-        st.error("לא ניתן לקרוא את גיליון האירועים הקבועים. יש לבדוק את הגיליון והרשאותיו.")
-        raise RuntimeError("Recurring events worksheet unavailable")
+        logger.exception("Failed to load recurring events")
+        st.error("לא ניתן לקרוא את האירועים הקבועים כרגע.")
+        raise RuntimeError("Recurring events unavailable")
 
 def get_events_for_user_on_date(user_email, target_date, target_time=None, viewer_is_admin=False):
     date_str = target_date.strftime("%Y-%m-%d")
@@ -409,6 +252,22 @@ def render_schedule_chat(current_user):
             st.markdown(response)
 
 def render_admin_panel(current_user):
+    st.subheader("העברת נתונים מ־Google Sheets ל־Supabase")
+    st.warning("הפעולה קוראת את נתוני Google Sheets ומעתיקה אותם ל־Supabase. היא אינה מוחקת או משנה את Google Sheets. אם משתמשים כבר קיימים ב־Supabase, החשבונות שלהם לא ייווצרו מחדש.")
+    if st.button("התחל העברת נתונים", key="run_supabase_migration"):
+        with st.spinner("מעביר משתמשים, יומנים ואירועים קבועים..."):
+            try:
+                result = db.migrate_google_sheets()
+                st.success(
+                    f"ההעברה הסתיימה. משתמשים חדשים: {result['users_created']}; "
+                    f"משתמשים שכבר היו קיימים: {result['users_skipped']}; "
+                    f"אירועים אישיים: {result['events']}; "
+                    f"אירועים קבועים: {result['recurring_events']}."
+                )
+            except Exception:
+                logger.exception("Google Sheets to Supabase migration failed")
+                st.error("העברת הנתונים נכשלה. Google Sheets לא שונה. בדוק את יומן השגיאות לפני ניסיון חוזר.")
+
     st.subheader("👥 רשימת משתמשים קיימים")
     users_df = get_all_users_df()
     if not users_df.empty:
