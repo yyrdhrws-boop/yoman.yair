@@ -1,0 +1,140 @@
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+import streamlit as st
+
+# הגדרות עמוד
+st.set_page_config(page_title="עוזר לו\"ז אישי", page_icon="📅")
+st.title("📅 עוזר לו\"ז אישי")
+
+ISRAEL_TZ = ZoneInfo("Asia/Jerusalem")
+
+USER_WEEKLY_EVENTS = {
+    "יאיר": {
+        0: [{"time": "18:00", "description": "אור ההר (קבוע)"}],
+        1: [{"time": "18:00", "description": "סניף (קבוע)"}],
+        2: [
+            {"time": "14:00", "description": "חוג נגרות (קבוע)"},
+            {"time": "15:00", "description": "חוג הלכות תפילין (קבוע)"},
+            {"time": "18:00", "description": "אור ההר (קבוע)"}
+        ]
+    },
+    "בנימין": {
+        0: [{"time": "18:00", "description": "אור ההר (קבוע)"}],
+        1: [{"time": "18:00", "description": "סניף (קבוע)"}],
+        2: [
+            {"time": "15:00", "description": "חוג הלכות תפילין (קבוע)"},
+            {"time": "18:00", "description": "אור ההר (קבוע)"}
+        ]
+    }
+}
+
+DAYS_MAP = {
+    "שני": 0, "שלישי": 1, "רביעי": 2, "חמישי": 3,
+    "שישי": 4, "שבת": 5, "ראשון": 6
+}
+
+# שמירת נתונים בזיכרון של האתר
+if "events" not in st.session_state:
+    st.session_state.events = []
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+def clean_text(text):
+    cleaned = re.sub(r'[\u200e\u200f\u202a-\u202e\u2066-\u2069]', '', text)
+    return " ".join(cleaned.split())
+
+def parse_hebrew_datetime(text):
+    now = datetime.now(ISRAEL_TZ)
+    target_date = now.date()
+    
+    if "מחרתיים" in text:
+        target_date += timedelta(days=2)
+    elif "מחר" in text:
+        target_date += timedelta(days=1)
+    else:
+        for day_name, day_num in DAYS_MAP.items():
+            if re.search(rf'(?:ביום\s+|יום\s+|\bב?){day_name}\b', text):
+                current_weekday = now.weekday()
+                days_ahead = (day_num - current_weekday) % 7
+                target_date += timedelta(days=days_ahead)
+                break
+        
+    time_match = re.search(r'(\d{1,2}):(\d{2})', text)
+    if time_match:
+        hour, minute = int(time_match.group(1)), int(time_match.group(2))
+    else:
+        hour_match = re.search(r'(?:בשעה|ב-|ב)\s*(\d{1,2})', text)
+        if hour_match:
+            hour = int(hour_match.group(1))
+            minute = 0
+            if hour < 8 and "בוקר" not in text:
+                hour += 12
+        else:
+            return target_date, None
+
+    return target_date, f"{hour:02d}:{minute:02d}"
+
+def add_event(username, text):
+    target_date, target_time = parse_hebrew_datetime(text)
+    if not target_time:
+        return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
+        
+    date_str = target_date.strftime("%Y-%m-%d")
+    st.session_state.events.append({
+        "username": username,
+        "date": date_str,
+        "time": target_time,
+        "description": text
+    })
+    return f"✅ נשמר עבור '{username}': '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
+
+def check_schedule(current_user, query_text):
+    target_user = current_user
+    other_user_match = re.search(r'מה יש (ל[^\s\?]+)', query_text)
+    if other_user_match:
+        extracted_word = other_user_match.group(1)
+        if extracted_word != "לי":
+            target_user = extracted_word[1:]
+
+    target_date, target_time = parse_hebrew_datetime(query_text)
+    date_str = target_date.strftime("%Y-%m-%d")
+    day_of_week = target_date.weekday()
+    
+    personal_events = [e for e in st.session_state.events if e["username"] == target_user and e["date"] == date_str]
+    user_recurring_schedule = USER_WEEKLY_EVENTS.get(target_user, {})
+    recurring_events = user_recurring_schedule.get(day_of_week, [])
+    
+    all_day_events = sorted(personal_events + recurring_events, key=lambda x: x["time"])
+    
+    if target_time:
+        matching = [e for e in all_day_events if e["time"] == target_time]
+        if not matching:
+            return f"אין אירועים עבור '{target_user}' בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
+        return f"📅 האירועים של '{target_user}' בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in matching])
+        
+    if not all_day_events:
+        return f"אין אירועים מתוכננים עבור '{target_user}' ליום זה ({target_date.strftime('%d/%m/%Y')})."
+    return f"📅 האירועים של '{target_user}' ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
+
+# --- ממשק המשתמש באתר ---
+current_user = clean_text(st.text_input("שם משתמש פעיל:", value="יאיר"))
+
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+if prompt := st.chat_input("כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."):
+    clean_prompt = clean_text(prompt)
+    st.session_state.messages.append({"role": "user", "content": clean_prompt})
+    with st.chat_message("user"):
+        st.markdown(clean_prompt)
+
+    if "מה יש" in clean_prompt or "?" in clean_prompt:
+        response = check_schedule(current_user, clean_prompt)
+    else:
+        response = add_event(current_user, clean_prompt)
+
+    st.session_state.messages.append({"role": "assistant", "content": response})
+    with st.chat_message("assistant"):
+        st.markdown(response)
