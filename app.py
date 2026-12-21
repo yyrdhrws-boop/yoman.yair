@@ -497,7 +497,31 @@ def render_all_schedules_view():
 # ==========================================
 # זרימת המסכים הראשית
 # ==========================================
-if st.session_state.logged_in_user is None:
+recovery_token = st.query_params.get("token_hash")
+recovery_type = st.query_params.get("type")
+
+if recovery_token and recovery_type == "recovery":
+    st.title("🔐 איפוס סיסמה")
+    st.write("בחר סיסמה חדשה לחשבון שלך.")
+    with st.form("complete_password_recovery_form"):
+        new_recovery_password = st.text_input("סיסמה חדשה", type="password")
+        confirm_recovery_password = st.text_input("אימות סיסמה חדשה", type="password")
+        reset_submitted = st.form_submit_button("עדכון סיסמה")
+    if reset_submitted:
+        if len(new_recovery_password) < 6:
+            st.error("הסיסמה חייבת להכיל לפחות 6 תווים.")
+        elif new_recovery_password != confirm_recovery_password:
+            st.error("הסיסמאות אינן תואמות.")
+        else:
+            try:
+                db.complete_password_recovery(recovery_token, new_recovery_password)
+                st.query_params.clear()
+                st.success("הסיסמה עודכנה בהצלחה. אפשר להתחבר עם הסיסמה החדשה.")
+                st.rerun()
+            except Exception:
+                logger.exception("Completing password recovery failed")
+                st.error("קישור האיפוס אינו תקף או שפג תוקפו. בקש קישור איפוס חדש.")
+elif st.session_state.logged_in_user is None:
     if "login_failures" not in st.session_state:
         st.session_state.login_failures = 0
     if "login_locked_until" not in st.session_state:
