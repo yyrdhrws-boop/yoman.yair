@@ -238,6 +238,40 @@ def delete_recurring_event(event_id):
     get_supabase().table("user_recurring_events").delete().eq("id", int(event_id)).execute()
 
 
+
+def reset_password_and_email_temporary(email):
+    """Generate a random password, set it in Supabase Auth, and email it."""
+    import secrets
+    import smtplib
+    from email.message import EmailMessage
+
+    temporary_password = secrets.token_urlsafe(12)
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+
+    get_supabase().auth.admin.update_user_by_id(
+        uid,
+        {"password": temporary_password},
+    )
+
+    smtp_user = st.secrets["email"]["sender_email"]
+    smtp_pass = st.secrets["email"]["app_password"]
+    msg = EmailMessage()
+    msg["Subject"] = "סיסמה חדשה - עוזר לו״ז אישי"
+    msg["From"] = smtp_user
+    msg["To"] = email
+    msg.set_content(
+        "שלום,\n\n"
+        "נוצרה עבורך סיסמה חדשה לחשבון שלך.\n"
+        f"הסיסמה החדשה: {temporary_password}\n\n"
+        "מומלץ להחליף אותה לאחר ההתחברות.\n"
+        "אם לא ביקשת שינוי סיסמה, פנה למנהל המערכת."
+    )
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as smtp:
+        smtp.login(smtp_user, smtp_pass)
+        smtp.send_message(msg)
+
 def send_recovery_email(email):
     # Create a one-time recovery token and route it back to this Streamlit app.
     from urllib.parse import urlencode
