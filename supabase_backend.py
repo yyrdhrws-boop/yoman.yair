@@ -239,16 +239,24 @@ def delete_recurring_event(event_id):
 
 
 def send_recovery_email(email):
-    # Supabase creates a single-use recovery link; Gmail SMTP configured in Streamlit sends it.
+    # Create a one-time recovery token and route it back to this Streamlit app.
+    from urllib.parse import urlencode
+
     sb = get_supabase()
+    app_url = str(st.secrets["APP_URL"]).strip().rstrip("/")
     generated = sb.auth.admin.generate_link({
         "type": "recovery",
         "email": email.lower(),
+        "options": {"redirect_to": app_url},
     })
     properties = getattr(generated, "properties", None)
-    action_link = getattr(properties, "action_link", None) if properties else None
-    if not action_link:
-        raise RuntimeError("Supabase did not return a recovery link")
+    token_hash = getattr(properties, "hashed_token", None) if properties else None
+    if not token_hash:
+        raise RuntimeError("Supabase did not return a recovery token")
+    action_link = app_url + "/?" + urlencode({
+        "token_hash": token_hash,
+        "type": "recovery",
+    })
 
     smtp_user = st.secrets["email"]["sender_email"]
     smtp_pass = st.secrets["email"]["app_password"]
@@ -402,3 +410,17 @@ def migrate_google_sheets():
         "events": event_count,
         "recurring_events": recurring_count,
     }
+
+
+def complete_password_recovery(token_hash, new_password):
+    """Verify a one-time recovery token and set the account password."""
+    if len(new_password) < 6:
+        raise ValueError("Password must contain at least six characters")
+    from supabase import create_client
+    url, key = _supabase_config()
+    auth_client = create_client(url, key)
+    auth_client.auth.verify_otp({
+        "token_hash": token_hash,
+        "type": "recovery",
+    })
+    auth_client.auth.update_user({"password": new_password})
