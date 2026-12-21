@@ -76,11 +76,11 @@ def send_password_email(recipient_email):
     try:
         if not db.user_id_for_email(recipient_email):
             return False, "❌ כתובת האימייל הזו אינה רשומה במערכת."
-        db.send_recovery_email(recipient_email)
-        return True, "✅ נשלח אליך מייל עם קישור חד-פעמי לאיפוס הסיסמה."
+        db.reset_password_and_email_temporary(recipient_email)
+        return True, "✅ נשלחה אליך סיסמה חדשה למייל. אפשר להתחבר איתה."
     except Exception:
         logger.exception("Password recovery failed")
-        return False, "❌ שליחת קישור האיפוס נכשלה. בדוק את הגדרות המייל ונסה שוב."
+        return False, "❌ יצירת הסיסמה החדשה או שליחתה במייל נכשלה. פנה למנהל המערכת."
 
 
 def create_new_user(new_email, new_password, full_name):
