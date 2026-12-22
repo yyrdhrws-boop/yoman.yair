@@ -338,7 +338,7 @@ def render_snake_game():
 @st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
 def render_build_game():
     st.caption("לחץ בתוך העולם כדי להפעיל את העכבר. תנועה: W/A/S/D, מבט: עכבר, קפיצה: רווח. בחר בלוק והוסף או הסר בלוקים מולך.")
-    game_html = r\"\"\"
+    game_html = r"""
     <div id="voxel-game" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
       <div style="display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:5px 0 9px">
         <button class="block" data-color="#4caf50">🟩 דשא</button>
@@ -402,7 +402,7 @@ def render_build_game():
       new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
     })();
     </script>
-    \"\"\"
+    """
     components.html(game_html, height=650, scrolling=False)
 
 def render_schedule_chat(current_user):
