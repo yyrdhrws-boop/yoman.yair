@@ -492,7 +492,28 @@ def render_build_game():
           player.rotation.y=Math.atan2(-move.x,-move.z);
         }
         if(keys.Space&&onGround){vy=6;onGround=false;}
-        vy-=16*dt;playerY+=vy*dt;
+        const previousFeet=playerY+.45;
+        vy-=16*dt;
+        playerY+=vy*dt;
+        onGround=false;
+        // Land on the highest block crossed while falling, not just on the world floor.
+        if(vy<=0){
+          const nextFeet=playerY+.45;
+          let landingTop=null;
+          for(const m of blocks.values()){
+            const p=m.position;
+            const overlapsXZ=Math.abs(playerX-p.x)<.5+.34 && Math.abs(playerZ-p.z)<.5+.34;
+            const top=p.y+.5;
+            if(overlapsXZ && previousFeet>=top-.03 && nextFeet<=top && (landingTop===null||top>landingTop)){
+              landingTop=top;
+            }
+          }
+          if(landingTop!==null){
+            playerY=landingTop-.45;
+            vy=0;
+            onGround=true;
+          }
+        }
         if(playerY<.05){playerY=.05;vy=0;onGround=true;}
         player.position.set(playerX,playerY,playerZ);
         avatarParts.forEach((part,i)=>{part.rotation.x=walking&&onGround?Math.sin(now*.012+(i%2)*Math.PI)*.55:0;});
