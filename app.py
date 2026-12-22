@@ -386,8 +386,33 @@ def render_build_game():
       function remove(m){if(!m)return;scene.remove(m);blocks.delete(key(m.userData.x,m.userData.y,m.userData.z));}
       function clearWorld(){for(const m of blocks.values())scene.remove(m);blocks.clear();for(let x=-9;x<=9;x++)for(let z=-9;z<=9;z++){put(x,-1,z,colors[1]);put(x,0,z,colors[0]);}for(let x=-4;x<=-2;x++)for(let y=1;y<=3;y++)put(x,y,-4,colors[2]);for(let y=1;y<=3;y++)put(4,y,-2,colors[3]);put(4,4,-2,colors[0]);}
       clearWorld();
-      let yaw=0,pitch=0,locked=false;const keys={};
+      // Block-built Roblox-style player avatar.
+      const player=new THREE.Group();scene.add(player);
+      const skin=new THREE.MeshLambertMaterial({color:0xf2bd91});
+      const shirt=new THREE.MeshLambertMaterial({color:0x2878d0});
+      const pants=new THREE.MeshLambertMaterial({color:0x263b70});
+      const avatarParts=[];
+      function avatarBox(w,h,d,mat,x,y,z,limb=false){
+        const pivot=new THREE.Group();pivot.position.set(x,y,z);player.add(pivot);
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.y=limb?-h/2:0;pivot.add(mesh);
+        if(limb)avatarParts.push(pivot);return pivot;
+      }
+      avatarBox(.72,.85,.38,shirt,0,1.25,0);
+      avatarBox(.55,.55,.55,skin,0,2.0,0);
+      avatarBox(.28,.85,.3,skin,-.52,1.55,0,true);
+      avatarBox(.28,.85,.3,skin,.52,1.55,0,true);
+      avatarBox(.32,.9,.34,pants,-.2,.9,0,true);
+      avatarBox(.32,.9,.34,pants,.2,.9,0,true);
+      let playerX=8,playerZ=13,playerY=0,vy=0,onGround=true;
+      let yaw=0,pitch=-.18;const keys={};
       function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
+      function syncCamera(){
+        const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+        camera.position.set(playerX+back.x*5,playerY+3.0,playerZ+back.z*5);
+        look();
+      }
+      player.position.set(playerX,playerY,playerZ);
+      syncCamera();
       // Drag the mouse to look around. This works inside Streamlit's embedded iframe without pointer lock.
       let dragging=false,dragMoved=false,lastPointerX=0,lastPointerY=0;
       renderer.domElement.style.touchAction='none';
@@ -427,7 +452,15 @@ def render_build_game():
       });
       window.addEventListener('keyup',e=>{keys[e.code]=false;});
       window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);});
-      let vy=0,onGround=false;
+      function collides(x,z){
+        const radius=.34,bodyBottom=playerY+.05,bodyTop=playerY+2.25;
+        for(const m of blocks.values()){
+          const p=m.position;
+          if(Math.abs(x-p.x)<.5+radius && Math.abs(z-p.z)<.5+radius &&
+             bodyTop>p.y-.5 && bodyBottom<p.y+.5) return true;
+        }
+        return false;
+      }
       function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
       function placeBlock(){
         const h=target();
@@ -445,14 +478,26 @@ def render_build_game():
         b.addEventListener('pointerdown',start);b.addEventListener('pointerup',stop);
         b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop);
       });
-      document.getElementById('reset-world').onclick=()=>{clearWorld();camera.position.set(8,3.2,13);yaw=0;pitch=0;look();status.textContent='העולם נבנה מחדש.';};
+      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=8;playerZ=13;playerY=0;vy=0;onGround=true;yaw=0;pitch=-.18;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';};
       document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
       let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
         const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const move=new THREE.Vector3();
         if(keys.KeyW||keys.ArrowUp)move.add(forward);if(keys.KeyS||keys.ArrowDown)move.sub(forward);if(keys.KeyD||keys.ArrowRight)move.add(right);if(keys.KeyA||keys.ArrowLeft)move.sub(right);
-        if(move.lengthSq())move.normalize().multiplyScalar(5*dt);camera.position.add(move);
-        if(keys.Space&&onGround){vy=6;onGround=false;}vy-=16*dt;camera.position.y+=vy*dt;if(camera.position.y<1.65){camera.position.y=1.65;vy=0;onGround=true;}
-        camera.position.x=Math.max(-10,Math.min(10,camera.position.x));camera.position.z=Math.max(-10,Math.min(10,camera.position.z));renderer.render(scene,camera);
+        let walking=false;
+        if(move.lengthSq()){
+          walking=true;move.normalize().multiplyScalar(5*dt);
+          const nx=Math.max(-10,Math.min(10,playerX+move.x)),nz=Math.max(-10,Math.min(10,playerZ+move.z));
+          if(!collides(nx,playerZ))playerX=nx;
+          if(!collides(playerX,nz))playerZ=nz;
+          player.rotation.y=Math.atan2(-move.x,-move.z);
+        }
+        if(keys.Space&&onGround){vy=6;onGround=false;}
+        vy-=16*dt;playerY+=vy*dt;
+        if(playerY<0){playerY=0;vy=0;onGround=true;}
+        player.position.set(playerX,playerY,playerZ);
+        avatarParts.forEach((part,i)=>{part.rotation.x=walking&&onGround?Math.sin(now*.012+(i%2)*Math.PI)*.55:0;});
+        syncCamera();
+        renderer.render(scene,camera);
       }requestAnimationFrame(animate);
       new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
     })();
