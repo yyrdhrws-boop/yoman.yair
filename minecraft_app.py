@@ -76,8 +76,13 @@ def render_build_game():
     (async()=>{
       const host=document.getElementById('view'),status=document.getElementById('game-status');
       const accountStatus=document.getElementById('account-status');
+      accountStatus.textContent='מפעיל את מערכת החשבון והמשחק...';
       window.addEventListener('error',e=>{
         accountStatus.textContent='שגיאת JavaScript: '+(e.message||'שגיאה לא מזוהה');
+      });
+      window.addEventListener('unhandledrejection',e=>{
+        const reason=e.reason;
+        accountStatus.textContent='שגיאת הפעלה: '+(reason?.message||String(reason||'שגיאה לא מזוהה'));
       });
       try {
         if(!window.supabase?.createClient){
@@ -353,7 +358,12 @@ def render_build_game():
         renderer.render(scene,camera);
       }requestAnimationFrame(animate);
       new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
-    })();
+    })().catch(e=>{
+      const el=document.getElementById('account-status');
+      if(el)el.textContent='המשחק נעצר בגלל שגיאה: '+(e?.message||String(e));
+      const gs=document.getElementById('game-status');
+      if(gs)gs.textContent='שגיאת הפעלה. רענן את העמוד.';
+    });
     </script>
     """
     supabase_url = st.secrets.get("SUPABASE_URL", "")
