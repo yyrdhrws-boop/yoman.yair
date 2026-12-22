@@ -438,7 +438,7 @@ def render_build_game():
         if(!dragging)return;
         dragging=false;
         if(!dragMoved){
-          if(e.button===0)placeBlock();
+          if(e.button===0)placeBlockAt(e);
           else if(e.button===2)removeTarget();
         }
         e.preventDefault();
@@ -466,6 +466,31 @@ def render_build_game():
         const h=target();
         if(h){const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);status.textContent='הבלוק נוסף!';}
         else {const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const x=Math.round(camera.position.x+dir.x*3),z=Math.round(camera.position.z+dir.z*3);put(x,1,z,selected);status.textContent='הבלוק נוסף מולך!';}
+      }
+      function placeBlockAt(event){
+        const rect=renderer.domElement.getBoundingClientRect();
+        const pointer=new THREE.Vector2(
+          ((event.clientX-rect.left)/rect.width)*2-1,
+          -((event.clientY-rect.top)/rect.height)*2+1
+        );
+        ray.setFromCamera(pointer,camera);
+        const hits=ray.intersectObjects([...blocks.values()],false);
+        if(hits.length){
+          const hit=hits[0];
+          const p=hit.object.position.clone().add(hit.face.normal);
+          put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);
+          status.textContent='הבלוק נוצר במקום שעליו לחצת!';
+          return;
+        }
+        // If the click points at empty space, place the block on the ground plane at that screen position.
+        const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.5);
+        const point=new THREE.Vector3();
+        if(ray.ray.intersectPlane(ground,point) && Math.abs(point.x)<=9.5 && Math.abs(point.z)<=9.5){
+          put(Math.round(point.x),1,Math.round(point.z),selected);
+          status.textContent='הבלוק נוצר במקום שעליו לחצת!';
+        }else{
+          status.textContent='אין משטח פנוי במקום הזה. לחץ על הקרקע או על צד של בלוק.';
+        }
       }
       function removeTarget(){const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';}
       document.getElementById('add-block').onclick=placeBlock;
