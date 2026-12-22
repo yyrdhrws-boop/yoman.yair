@@ -337,7 +337,7 @@ def render_snake_game():
 
 @st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
 def render_build_game():
-    st.caption("לחץ בתוך העולם כדי להפעיל את העכבר. תנועה: W/A/S/D, מבט: עכבר, קפיצה: רווח. בחר בלוק והוסף או הסר בלוקים מולך.")
+    st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
     game_html = r"""
     <div id="voxel-game" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
       <div style="display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:5px 0 9px">
@@ -388,9 +388,35 @@ def render_build_game():
       clearWorld();
       let yaw=0,pitch=0,locked=false;const keys={};
       function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
-      host.addEventListener('click',()=>{if(!locked)renderer.domElement.requestPointerLock?.();});
-      document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;});
-      document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.002;pitch-=e.movementY*.002;pitch=Math.max(-1.45,Math.min(1.45,pitch));look();});
+      // Drag the mouse to look around. This works inside Streamlit's embedded iframe without pointer lock.
+      let dragging=false,dragMoved=false,lastPointerX=0,lastPointerY=0;
+      renderer.domElement.style.touchAction='none';
+      renderer.domElement.addEventListener('pointerdown',e=>{
+        if(e.button!==0 && e.button!==2)return;
+        dragging=true;dragMoved=false;lastPointerX=e.clientX;lastPointerY=e.clientY;
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointermove',e=>{
+        if(!dragging)return;
+        const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;
+        if(Math.abs(dx)+Math.abs(dy)>2)dragMoved=true;
+        yaw-=dx*.006;pitch-=dy*.006;
+        pitch=Math.max(-1.45,Math.min(1.45,pitch));look();
+        lastPointerX=e.clientX;lastPointerY=e.clientY;
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointerup',e=>{
+        if(!dragging)return;
+        dragging=false;
+        if(!dragMoved){
+          if(e.button===0)placeBlock();
+          else if(e.button===2)removeTarget();
+        }
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointercancel',()=>{dragging=false;});
+      renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
       document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
       document.addEventListener('keyup',e=>keys[e.code]=false);
       let vy=0,onGround=false;
@@ -403,13 +429,7 @@ def render_build_game():
       function removeTarget(){const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';}
       document.getElementById('add-block').onclick=placeBlock;
       document.getElementById('remove-block').onclick=removeTarget;
-      renderer.domElement.addEventListener('mousedown',e=>{
-        if(!locked)return;
-        e.preventDefault();
-        if(e.button===0)placeBlock();
-        else if(e.button===2)removeTarget();
-      });
-      renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+
       document.querySelectorAll('#voxel-game .move').forEach(b=>{
         const code=b.dataset.key;
         const start=e=>{e.preventDefault();keys[code]=true;};
