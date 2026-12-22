@@ -403,7 +403,7 @@ def render_build_game():
       avatarBox(.28,.85,.3,skin,.52,1.55,0,true);
       avatarBox(.32,.9,.34,pants,-.2,.9,0,true);
       avatarBox(.32,.9,.34,pants,.2,.9,0,true);
-      let playerX=8,playerZ=13,playerY=0,vy=0,onGround=true;
+      let playerX=0,playerZ=7,playerY=.05,vy=0,onGround=true;
       let yaw=0,pitch=-.18;const keys={};
       function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
       function syncCamera(){
@@ -453,7 +453,7 @@ def render_build_game():
       window.addEventListener('keyup',e=>{keys[e.code]=false;});
       window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);});
       function collides(x,z){
-        const radius=.34,bodyBottom=playerY+.05,bodyTop=playerY+2.25;
+        const radius=.34,bodyBottom=playerY+.45,bodyTop=playerY+2.25;
         for(const m of blocks.values()){
           const p=m.position;
           if(Math.abs(x-p.x)<.5+radius && Math.abs(z-p.z)<.5+radius &&
@@ -478,7 +478,7 @@ def render_build_game():
         b.addEventListener('pointerdown',start);b.addEventListener('pointerup',stop);
         b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop);
       });
-      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=8;playerZ=13;playerY=0;vy=0;onGround=true;yaw=0;pitch=-.18;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';};
+      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=0;playerZ=7;playerY=.05;vy=0;onGround=true;yaw=0;pitch=-.18;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';};
       document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
       let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
         const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const move=new THREE.Vector3();
@@ -493,7 +493,7 @@ def render_build_game():
         }
         if(keys.Space&&onGround){vy=6;onGround=false;}
         vy-=16*dt;playerY+=vy*dt;
-        if(playerY<0){playerY=0;vy=0;onGround=true;}
+        if(playerY<.05){playerY=.05;vy=0;onGround=true;}
         player.position.set(playerX,playerY,playerZ);
         avatarParts.forEach((part,i)=>{part.rotation.x=walking&&onGround?Math.sin(now*.012+(i%2)*Math.PI)*.55:0;});
         syncCamera();
