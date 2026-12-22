@@ -395,12 +395,21 @@ def render_build_game():
       document.addEventListener('keyup',e=>keys[e.code]=false);
       let vy=0,onGround=false;
       function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
-      document.getElementById('add-block').onclick=()=>{
+      function placeBlock(){
         const h=target();
         if(h){const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);status.textContent='הבלוק נוסף!';}
         else {const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const x=Math.round(camera.position.x+dir.x*3),z=Math.round(camera.position.z+dir.z*3);put(x,1,z,selected);status.textContent='הבלוק נוסף מולך!';}
-      };
-      document.getElementById('remove-block').onclick=()=>{const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';};
+      }
+      function removeTarget(){const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';}
+      document.getElementById('add-block').onclick=placeBlock;
+      document.getElementById('remove-block').onclick=removeTarget;
+      renderer.domElement.addEventListener('mousedown',e=>{
+        if(!locked)return;
+        e.preventDefault();
+        if(e.button===0)placeBlock();
+        else if(e.button===2)removeTarget();
+      });
+      renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
       document.querySelectorAll('#voxel-game .move').forEach(b=>{
         const code=b.dataset.key;
         const start=e=>{e.preventDefault();keys[code]=true;};
