@@ -6,6 +6,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 import supabase_backend as db
 
 logging.basicConfig(level=logging.INFO)
@@ -249,6 +250,53 @@ def check_schedule(current_user, query_text):
         return f"אין {owner_label} אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
     return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
 
+@st.dialog("🐍 משחק סנייק", width="large")
+def render_snake_game():
+    st.caption("השתמש בחיצים או במקשי W/A/S/D. בטלפון אפשר להשתמש בכפתורי הכיוון.")
+    game_html = r"""
+    <div style="font-family:Arial,sans-serif;text-align:center;color:#17202a">
+      <div style="font-size:18px;font-weight:700;margin:4px">ניקוד: <span id="score">0</span></div>
+      <canvas id="board" width="400" height="400" tabindex="0"
+        style="width:min(100%,400px);height:auto;background:#101820;border:3px solid #52616b;border-radius:12px;display:block;margin:8px auto;outline:none"></canvas>
+      <div id="status" style="min-height:24px;font-weight:700;margin:6px">לחץ על התחל כדי לשחק</div>
+      <button id="start" style="padding:9px 22px;border:0;border-radius:8px;background:#16834a;color:white;font-size:16px;cursor:pointer">התחל / משחק חדש</button>
+      <div style="display:grid;grid-template-columns:repeat(3,54px);gap:6px;justify-content:center;margin:12px auto">
+        <span></span><button data-dir="up">⬆️</button><span></span>
+        <button data-dir="left">⬅️</button><button data-dir="down">⬇️</button><button data-dir="right">➡️</button>
+      </div>
+      <div style="font-size:12px;color:#52616b">אכול את הריבועים האדומים, צבור נקודות והימנע מהקירות ומהנחש.</div>
+    </div>
+    <script>
+    (() => {
+      const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
+      const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
+      const startBtn=document.getElementById('start'),cell=20,count=20;
+      let snake,food,dir,nextDir,score,timer,running=false;
+      function placeFood(){ do {food={x:Math.floor(Math.random()*count),y:Math.floor(Math.random()*count)};} while(snake.some(p=>p.x===food.x&&p.y===food.y));}
+      function draw(){
+        ctx.fillStyle='#101820';ctx.fillRect(0,0,400,400);
+        ctx.fillStyle='#e74c3c';ctx.fillRect(food.x*cell+2,food.y*cell+2,cell-4,cell-4);
+        snake.forEach((p,i)=>{ctx.fillStyle=i?'#55c878':'#b8f28b';ctx.fillRect(p.x*cell+1,p.y*cell+1,cell-2,cell-2);});
+      }
+      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;}
+      function tick(){
+        dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+        if(head.x<0||head.y<0||head.x>=count||head.y>=count||snake.some((p,i)=>i<snake.length-1&&p.x===head.x&&p.y===head.y)){end();return;}
+        snake.unshift(head);
+        if(head.x===food.x&&head.y===food.y){score+=10;scoreEl.textContent=score;placeFood();}else snake.pop();
+        draw();
+      }
+      function setDir(d){if(!running)return;const map={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};const n=map[d];if(n.x!==-dir.x||n.y!==-dir.y)nextDir=n;}
+      function start(){clearInterval(timer);snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];dir={x:1,y:0};nextDir=dir;score=0;scoreEl.textContent='0';running=true;statusEl.textContent='בהצלחה!';placeFood();draw();timer=setInterval(tick,125);canvas.focus();}
+      document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();const keys={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};if(keys[k]){e.preventDefault();setDir(keys[k]);}});
+      document.querySelectorAll('[data-dir]').forEach(b=>{b.style.cssText='padding:10px;border:0;border-radius:8px;background:#e8eef2;font-size:18px;cursor:pointer';b.addEventListener('click',()=>setDir(b.dataset.dir));});
+      startBtn.addEventListener('click',start);snake=[{x:10,y:10}];food={x:15,y:10};draw();
+    })();
+    </script>
+    """
+    components.html(game_html, height=570, scrolling=False)
+
+
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
     for msg in st.session_state.messages:
@@ -262,14 +310,20 @@ def render_schedule_chat(current_user):
         with st.chat_message("user"):
             st.markdown(clean_prompt)
 
-        if "מה יש" in clean_prompt or "?" in clean_prompt:
-            response = check_schedule(current_user, clean_prompt)
+        if re.search(r"סנייק|snake", clean_prompt, flags=re.IGNORECASE):
+            st.session_state.messages.append({"role": "assistant", "content": "🐍 פותח את משחק הסנייק!"})
+            with st.chat_message("assistant"):
+                st.markdown("🐍 פותח את משחק הסנייק!")
+            render_snake_game()
         else:
-            response = add_event(current_user, clean_prompt)
+            if "מה יש" in clean_prompt or "?" in clean_prompt:
+                response = check_schedule(current_user, clean_prompt)
+            else:
+                response = add_event(current_user, clean_prompt)
 
-        st.session_state.messages.append({"role": "assistant", "content": response})
-        with st.chat_message("assistant"):
-            st.markdown(response)
+            st.session_state.messages.append({"role": "assistant", "content": response})
+            with st.chat_message("assistant"):
+                st.markdown(response)
 
 def render_admin_panel(current_user):
     users_df = get_all_users_df()
