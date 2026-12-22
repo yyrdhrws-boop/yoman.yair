@@ -355,6 +355,13 @@ def render_build_game():
       <div style="display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:10px">
         <button id="add-block">＋ הוסף בלוק</button><button id="remove-block">－ הסר בלוק</button><button id="reset-world">↻ עולם חדש</button>
       </div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:8px">
+        <button class="move" data-key="KeyW">⬆ קדימה</button>
+        <button class="move" data-key="KeyA">⬅ שמאלה</button>
+        <button class="move" data-key="KeyS">⬇ אחורה</button>
+        <button class="move" data-key="KeyD">➡ ימינה</button>
+        <button class="move" data-key="Space">⤒ קפיצה</button>
+      </div>
       <div id="game-status" style="font-size:13px;color:#52616b">בלוק נבחר: דשא</div>
     </div>
     <style>
@@ -388,8 +395,19 @@ def render_build_game():
       document.addEventListener('keyup',e=>keys[e.code]=false);
       let vy=0,onGround=false;
       function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
-      document.getElementById('add-block').onclick=()=>{const h=target();if(!h){status.textContent='כוון למשטח של בלוק קרוב כדי לבנות לידו.';return;}const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);};
-      document.getElementById('remove-block').onclick=()=>{const h=target();if(!h){status.textContent='לא נמצא בלוק מולך.';return;}remove(h.object);};
+      document.getElementById('add-block').onclick=()=>{
+        const h=target();
+        if(h){const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);status.textContent='הבלוק נוסף!';}
+        else {const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const x=Math.round(camera.position.x+dir.x*3),z=Math.round(camera.position.z+dir.z*3);put(x,1,z,selected);status.textContent='הבלוק נוסף מולך!';}
+      };
+      document.getElementById('remove-block').onclick=()=>{const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';};
+      document.querySelectorAll('#voxel-game .move').forEach(b=>{
+        const code=b.dataset.key;
+        const start=e=>{e.preventDefault();keys[code]=true;};
+        const stop=e=>{e.preventDefault();keys[code]=false;};
+        b.addEventListener('pointerdown',start);b.addEventListener('pointerup',stop);
+        b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop);
+      });
       document.getElementById('reset-world').onclick=()=>{clearWorld();camera.position.set(8,3.2,13);yaw=0;pitch=0;look();status.textContent='העולם נבנה מחדש.';};
       document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
       let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
