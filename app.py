@@ -275,8 +275,36 @@ def render_snake_game():
       function placeFood(){ do {food={x:Math.floor(Math.random()*count),y:Math.floor(Math.random()*count)};} while(snake.some(p=>p.x===food.x&&p.y===food.y));}
       function draw(){
         ctx.fillStyle='#101820';ctx.fillRect(0,0,400,400);
-        ctx.fillStyle='#e74c3c';ctx.fillRect(food.x*cell+2,food.y*cell+2,cell-4,cell-4);
-        snake.forEach((p,i)=>{ctx.fillStyle=i?'#55c878':'#b8f28b';ctx.fillRect(p.x*cell+1,p.y*cell+1,cell-2,cell-2);});
+        // עדין של לוח המשחק
+        ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=1;
+        for(let n=1;n<count;n++){ctx.beginPath();ctx.moveTo(n*cell,0);ctx.lineTo(n*cell,400);ctx.stroke();ctx.beginPath();ctx.moveTo(0,n*cell);ctx.lineTo(400,n*cell);ctx.stroke();}
+        // תפוח אדום עם גבעול ועלעל
+        const fx=food.x*cell+10,fy=food.y*cell+11;
+        ctx.save();ctx.translate(fx,fy);
+        ctx.fillStyle='#e53935';ctx.beginPath();ctx.arc(-3,1,7,0,Math.PI*2);ctx.arc(4,1,7,0,Math.PI*2);ctx.quadraticCurveTo(8,10,0,10);ctx.quadraticCurveTo(-8,10,-10,2);ctx.fill();
+        ctx.strokeStyle='#704321';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(0,-5);ctx.quadraticCurveTo(1,-9,3,-11);ctx.stroke();
+        ctx.fillStyle='#63c653';ctx.beginPath();ctx.ellipse(7,-8,5,2.5,-.5,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+        // גוף הנחש: חוליות עגולות, עם הצללה קלה
+        snake.forEach((p,i)=>{
+          const x=p.x*cell+10,y=p.y*cell+10,r=i===0?9:8;
+          ctx.fillStyle=i===0?'#a6e66b':(i%2?'#55bd58':'#48aa50');
+          ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
+          ctx.strokeStyle='rgba(10,65,25,.55)';ctx.lineWidth=1.2;ctx.stroke();
+          if(i>0){ctx.fillStyle='rgba(220,255,190,.28)';ctx.beginPath();ctx.arc(x-2,y-3,2.2,0,Math.PI*2);ctx.fill();}
+        });
+        // פנים, עיניים ולשון על ראש הנחש
+        if(snake.length){
+          const h=snake[0],cx=h.x*cell+10,cy=h.y*cell+10;
+          const perp={x:-dir.y,y:dir.x};
+          for(const side of [-1,1]){
+            const ex=cx+dir.x*3+perp.x*side*4,ey=cy+dir.y*3+perp.y*side*4;
+            ctx.fillStyle='white';ctx.beginPath();ctx.arc(ex,ey,2.5,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle='#142018';ctx.beginPath();ctx.arc(ex+dir.x*.8,ey+dir.y*.8,1.2,0,Math.PI*2);ctx.fill();
+          }
+          ctx.strokeStyle='#ef6570';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();
+          ctx.moveTo(cx+dir.x*8,cy+dir.y*8);ctx.lineTo(cx+dir.x*13-dir.y*2,cy+dir.y*13+dir.x*2);ctx.stroke();
+        }
       }
       function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;}
       function tick(){
