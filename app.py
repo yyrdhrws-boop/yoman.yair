@@ -334,6 +334,77 @@ def render_snake_game():
     components.html(game_html, height=570, scrolling=False)
 
 
+
+@st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
+def render_build_game():
+    st.caption("לחץ בתוך העולם כדי להפעיל את העכבר. תנועה: W/A/S/D, מבט: עכבר, קפיצה: רווח. בחר בלוק והוסף או הסר בלוקים מולך.")
+    game_html = r\"\"\"
+    <div id="voxel-game" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
+      <div style="display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:5px 0 9px">
+        <button class="block" data-color="#4caf50">🟩 דשא</button>
+        <button class="block" data-color="#8b5a2b">🟫 אדמה</button>
+        <button class="block" data-color="#888f98">⬜ אבן</button>
+        <button class="block" data-color="#a66a32">🪵 עץ</button>
+        <button class="block" data-color="#e0c04e">🟨 חול</button>
+      </div>
+      <div style="position:relative;width:100%;height: min(58vh,520px);min-height:330px;background:#9bd7f5;border-radius:10px;overflow:hidden">
+        <div id="view" style="width:100%;height:100%;cursor:crosshair"></div>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;font-size:23px;text-shadow:0 1px 3px #000;pointer-events:none">+</div>
+        <div style="position:absolute;left:8px;top:8px;background:#0008;color:white;padding:5px 8px;border-radius:6px;font-size:12px">לחץ על העולם לנעילת העכבר · Esc לשחרור</div>
+      </div>
+      <div style="display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:10px">
+        <button id="add-block">＋ הוסף בלוק</button><button id="remove-block">－ הסר בלוק</button><button id="reset-world">↻ עולם חדש</button>
+      </div>
+      <div id="game-status" style="font-size:13px;color:#52616b">בלוק נבחר: דשא</div>
+    </div>
+    <style>
+      #voxel-game button{border:0;border-radius:7px;padding:8px 12px;background:#e7edf1;cursor:pointer;font-weight:600}
+      #voxel-game button.selected{background:#267a45;color:white;outline:2px solid #174d2b}
+      #voxel-game #add-block{background:#218849;color:white}#voxel-game #remove-block{background:#b9473f;color:white}
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+    (()=>{
+      const host=document.getElementById('view'),status=document.getElementById('game-status');
+      if(!window.THREE){status.textContent='לא ניתן לטעון את מנוע התלת־ממד. בדוק חיבור לאינטרנט ורענן.';return;}
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd7f5);scene.fog=new THREE.Fog(0x9bd7f5,18,42);
+      const camera=new THREE.PerspectiveCamera(72,host.clientWidth/host.clientHeight,.1,100);camera.position.set(8,3.2,13);
+      const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.shadowMap.enabled=true;host.appendChild(renderer.domElement);
+      scene.add(new THREE.HemisphereLight(0xffffff,0x71845d,1.5));const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(8,18,10);scene.add(sun);
+      const materials={};const colors=['#4caf50','#8b5a2b','#888f98','#a66a32','#e0c04e'];let selected=colors[0];
+      colors.forEach(c=>materials[c]=new THREE.MeshLambertMaterial({color:c}));
+      const geo=new THREE.BoxGeometry(1,1,1),blocks=new Map(),ray=new THREE.Raycaster(),center=new THREE.Vector2(0,0);
+      function key(x,y,z){return x+','+y+','+z;}
+      function put(x,y,z,color){const k=key(x,y,z);if(blocks.has(k))return;const m=new THREE.Mesh(geo,materials[color]||materials[colors[0]]);m.position.set(x,y,z);m.userData={x,y,z};scene.add(m);blocks.set(k,m);}
+      function remove(m){if(!m)return;scene.remove(m);blocks.delete(key(m.userData.x,m.userData.y,m.userData.z));}
+      function clearWorld(){for(const m of blocks.values())scene.remove(m);blocks.clear();for(let x=-9;x<=9;x++)for(let z=-9;z<=9;z++){put(x,-1,z,colors[1]);put(x,0,z,colors[0]);}for(let x=-4;x<=-2;x++)for(let y=1;y<=3;y++)put(x,y,-4,colors[2]);for(let y=1;y<=3;y++)put(4,y,-2,colors[3]);put(4,4,-2,colors[0]);}
+      clearWorld();
+      let yaw=0,pitch=0,locked=false;const keys={};
+      function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
+      host.addEventListener('click',()=>{if(!locked)renderer.domElement.requestPointerLock?.();});
+      document.addEventListener('pointerlockchange',()=>{locked=document.pointerLockElement===renderer.domElement;});
+      document.addEventListener('mousemove',e=>{if(!locked)return;yaw-=e.movementX*.002;pitch-=e.movementY*.002;pitch=Math.max(-1.45,Math.min(1.45,pitch));look();});
+      document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
+      document.addEventListener('keyup',e=>keys[e.code]=false);
+      let vy=0,onGround=false;
+      function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
+      document.getElementById('add-block').onclick=()=>{const h=target();if(!h){status.textContent='כוון למשטח של בלוק קרוב כדי לבנות לידו.';return;}const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);};
+      document.getElementById('remove-block').onclick=()=>{const h=target();if(!h){status.textContent='לא נמצא בלוק מולך.';return;}remove(h.object);};
+      document.getElementById('reset-world').onclick=()=>{clearWorld();camera.position.set(8,3.2,13);yaw=0;pitch=0;look();status.textContent='העולם נבנה מחדש.';};
+      document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
+      let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
+        const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const move=new THREE.Vector3();
+        if(keys.KeyW)move.add(forward);if(keys.KeyS)move.sub(forward);if(keys.KeyD)move.add(right);if(keys.KeyA)move.sub(right);
+        if(move.lengthSq())move.normalize().multiplyScalar(5*dt);camera.position.add(move);
+        if(keys.Space&&onGround){vy=6;onGround=false;}vy-=16*dt;camera.position.y+=vy*dt;if(camera.position.y<1.65){camera.position.y=1.65;vy=0;onGround=true;}
+        camera.position.x=Math.max(-10,Math.min(10,camera.position.x));camera.position.z=Math.max(-10,Math.min(10,camera.position.z));renderer.render(scene,camera);
+      }requestAnimationFrame(animate);
+      new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
+    })();
+    </script>
+    \"\"\"
+    components.html(game_html, height=650, scrolling=False)
+
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
     for msg in st.session_state.messages:
@@ -352,6 +423,11 @@ def render_schedule_chat(current_user):
             with st.chat_message("assistant"):
                 st.markdown("🐍 פותח את משחק הסנייק!")
             render_snake_game()
+        elif re.search(r"בניה|בנייה|minecraft", clean_prompt, flags=re.IGNORECASE):
+            st.session_state.messages.append({"role": "assistant", "content": "🧱 פותח את עולם הבנייה בתלת־ממד!"})
+            with st.chat_message("assistant"):
+                st.markdown("🧱 פותח את עולם הבנייה בתלת־ממד!")
+            render_build_game()
         else:
             if "מה יש" in clean_prompt or "?" in clean_prompt:
                 response = check_schedule(current_user, clean_prompt)
