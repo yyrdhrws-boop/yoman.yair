@@ -339,7 +339,16 @@ def render_snake_game():
 def render_build_game():
     st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
     game_html = r"""
-    <div id="voxel-game" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
+    <div id="voxel-shell" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
+      <div id="voxel-minibar" style="display:none;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:#e8f1eb;border:1px solid #b8d2bf;border-radius:9px">
+        <span>🧱 עולם הבנייה פתוח ברקע</span>
+        <button id="voxel-restore" type="button">🧱 חזור למשחק</button>
+      </div>
+      <div id="voxel-game">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:5px 0 9px">
+        <strong>🧱 Minecraft</strong>
+        <button id="voxel-minimize" type="button">－ הקטן משחק</button>
+      </div>
       <div style="display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:5px 0 9px">
         <button class="block" data-color="#4caf50">🟩 דשא</button>
         <button class="block" data-color="#8b5a2b">🟫 אדמה</button>
@@ -363,8 +372,12 @@ def render_build_game():
         <button class="move" data-key="Space">⤒ קפיצה</button>
       </div>
       <div id="game-status" style="font-size:13px;color:#52616b">בלוק נבחר: דשא</div>
+      </div>
     </div>
     <style>
+      #voxel-shell button{border:0;border-radius:7px;padding:8px 12px;background:#e7edf1;cursor:pointer;font-weight:600}
+      #voxel-shell.minimized #voxel-game{display:none}
+      #voxel-shell.minimized #voxel-minibar{display:flex!important}
       #voxel-game button{border:0;border-radius:7px;padding:8px 12px;background:#e7edf1;cursor:pointer;font-weight:600}
       #voxel-game button.selected{background:#267a45;color:white;outline:2px solid #174d2b}
       #voxel-game #add-block{background:#218849;color:white}#voxel-game #remove-block{background:#b9473f;color:white}
@@ -372,6 +385,16 @@ def render_build_game():
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
     (()=>{
+      const shell=document.getElementById('voxel-shell');
+      const sendFrameHeight=(height)=>window.parent.postMessage({type:'streamlit:setFrameHeight',height},'*');
+      document.getElementById('voxel-minimize').addEventListener('click',()=>{
+        shell.classList.add('minimized');sendFrameHeight(58);
+      });
+      document.getElementById('voxel-restore').addEventListener('click',()=>{
+        shell.classList.remove('minimized');sendFrameHeight(650);
+        setTimeout(()=>window.dispatchEvent(new Event('resize')),60);
+      });
+      sendFrameHeight(650);
       const host=document.getElementById('view'),status=document.getElementById('game-status');
       if(!window.THREE){status.textContent='לא ניתן לטעון את מנוע התלת־ממד. בדוק חיבור לאינטרנט ורענן.';return;}
       const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd7f5);scene.fog=new THREE.Fog(0x9bd7f5,18,42);
