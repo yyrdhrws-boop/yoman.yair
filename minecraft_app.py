@@ -95,7 +95,22 @@ def render_build_game():
       }
       const sb=window.supabase.createClient(__SUPABASE_URL__,__SUPABASE_KEY__);
       let currentUser=null,saveTimer=null;
-      if(!window.THREE){status.textContent='לא ניתן לטעון את מנוע התלת־ממד. בדוק חיבור לאינטרנט ורענן.';return;}
+      accountStatus.textContent='המשחק נטען...';
+      if(!window.THREE){
+        try {
+          await new Promise((resolve,reject)=>{
+            const s=document.createElement('script');
+            s.src='https://unpkg.com/three@0.128.0/build/three.min.js';
+            s.onload=resolve;s.onerror=()=>reject(new Error('לא ניתן לטעון את מנוע התלת־ממד'));
+            document.head.appendChild(s);
+          });
+        } catch(e) {
+          accountStatus.textContent='המשחק לא הופעל: '+e.message+'. כפתורי החשבון לא יפעלו עד שמנוע המשחק ייטען. בדוק חיבור לאינטרנט ורענן.';
+          status.textContent=e.message;
+          return;
+        }
+      }
+      if(!window.THREE){status.textContent='מנוע התלת־ממד לא זמין.';accountStatus.textContent='שגיאה: מנוע התלת־ממד לא נטען.';return;}
       const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd7f5);scene.fog=new THREE.Fog(0x9bd7f5,18,42);
       const camera=new THREE.PerspectiveCamera(72,host.clientWidth/host.clientHeight,.1,100);camera.position.set(8,3.2,13);
       const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.shadowMap.enabled=true;host.appendChild(renderer.domElement);
@@ -169,9 +184,9 @@ def render_build_game():
         await saveWorld();await sb.auth.signOut();currentUser=null;updateAccountUI();showAccount('התנתקת מהחשבון.');
       };
       document.getElementById('account-save').onclick=saveWorld;
-      sb.auth.onAuthStateChange(async(_event,session)=>{
+      sb.auth.onAuthStateChange((_event,session)=>{
         currentUser=session?.user||null;updateAccountUI();
-        if(currentUser)await loadWorld();
+        if(currentUser)setTimeout(()=>loadWorld().catch(e=>showAccount('שגיאה בטעינת העולם: '+e.message)),0);
       });
       // Block-built Roblox-style player avatar.
       const player=new THREE.Group();scene.add(player);
