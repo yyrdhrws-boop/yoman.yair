@@ -285,13 +285,22 @@ def render_snake_game():
         ctx.strokeStyle='#704321';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(0,-5);ctx.quadraticCurveTo(1,-9,3,-11);ctx.stroke();
         ctx.fillStyle='#63c653';ctx.beginPath();ctx.ellipse(7,-8,5,2.5,-.5,0,Math.PI*2);ctx.fill();
         ctx.restore();
-        // גוף הנחש: חוליות עגולות, עם הצללה קלה
+        // גוף הנחש: ריבועים ירוקים; הראש נשאר עגול ומעוצב
         snake.forEach((p,i)=>{
-          const x=p.x*cell+10,y=p.y*cell+10,r=i===0?9:8;
-          ctx.fillStyle=i===0?'#a6e66b':(i%2?'#55bd58':'#48aa50');
-          ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();
-          ctx.strokeStyle='rgba(10,65,25,.55)';ctx.lineWidth=1.2;ctx.stroke();
-          if(i>0){ctx.fillStyle='rgba(220,255,190,.28)';ctx.beginPath();ctx.arc(x-2,y-3,2.2,0,Math.PI*2);ctx.fill();}
+          const x=p.x*cell+10,y=p.y*cell+10;
+          if(i===0){
+            ctx.fillStyle='#a6e66b';
+            ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();
+            ctx.strokeStyle='rgba(10,65,25,.55)';ctx.lineWidth=1.2;ctx.stroke();
+          }else{
+            const size=16;
+            ctx.fillStyle=i%2?'#55bd58':'#48aa50';
+            ctx.fillRect(x-size/2,y-size/2,size,size);
+            ctx.strokeStyle='rgba(10,65,25,.65)';ctx.lineWidth=1.2;
+            ctx.strokeRect(x-size/2,y-size/2,size,size);
+            ctx.fillStyle='rgba(220,255,190,.28)';
+            ctx.fillRect(x-size/2+3,y-size/2+3,3,3);
+          }
         });
         // פנים, עיניים ולשון על ראש הנחש
         if(snake.length){
