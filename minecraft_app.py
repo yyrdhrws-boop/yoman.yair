@@ -73,9 +73,26 @@ def render_build_game():
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
     <script>
-    (()=>{
+    (async()=>{
       const host=document.getElementById('view'),status=document.getElementById('game-status');
       const accountStatus=document.getElementById('account-status');
+      window.addEventListener('error',e=>{
+        accountStatus.textContent='שגיאת JavaScript: '+(e.message||'שגיאה לא מזוהה');
+      });
+      try {
+        if(!window.supabase?.createClient){
+          await new Promise((resolve,reject)=>{
+            const s=document.createElement('script');
+            s.src='https://unpkg.com/@supabase/supabase-js@2';
+            s.onload=resolve;s.onerror=()=>reject(new Error('לא ניתן לטעון את ספריית Supabase'));
+            document.head.appendChild(s);
+          });
+        }
+        if(!window.supabase?.createClient)throw new Error('ספריית Supabase לא זמינה בדפדפן');
+      } catch(e) {
+        accountStatus.textContent='שגיאה בהפעלת ההתחברות: '+e.message+'. בדוק חיבור לאינטרנט ורענן את העמוד.';
+        return;
+      }
       const sb=window.supabase.createClient(__SUPABASE_URL__,__SUPABASE_KEY__);
       let currentUser=null,saveTimer=null;
       if(!window.THREE){status.textContent='לא ניתן לטעון את מנוע התלת־ממד. בדוק חיבור לאינטרנט ורענן.';return;}
