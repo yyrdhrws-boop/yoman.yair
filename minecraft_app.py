@@ -159,7 +159,7 @@ def render_build_game():
         }
         if(saved.player){
           playerX=saved.player.x??0;playerY=saved.player.y??.05;playerZ=saved.player.z??7;
-          yaw=saved.player.yaw??0;pitch=saved.player.pitch??-.18;
+          yaw=saved.player.yaw??0;pitch=saved.player.pitch??-.5;
           cameraDistance=saved.player.cameraDistance??5;
           player.position.set(playerX,playerY,playerZ);syncCamera();
         }
@@ -211,7 +211,7 @@ def render_build_game():
       avatarBox(.32,.9,.34,pants,-.2,.9,0,true);
       avatarBox(.32,.9,.34,pants,.2,.9,0,true);
       let playerX=0,playerZ=7,playerY=.05,vy=0,onGround=true;
-      let yaw=0,pitch=-.18,cameraDistance=5;const keys={};
+      let yaw=0,pitch=-.5,cameraDistance=7;const keys={};
       function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
       function syncCamera(){
         const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
@@ -315,7 +315,7 @@ def render_build_game():
         b.addEventListener('pointerdown',start);b.addEventListener('pointerup',stop);
         b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop);
       });
-      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=0;playerZ=7;playerY=.05;vy=0;onGround=true;yaw=0;pitch=-.18;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';scheduleSave();};
+      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=0;playerZ=7;playerY=.05;vy=0;onGround=true;yaw=0;pitch=-.5;cameraDistance=7;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';scheduleSave();};
       document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
       let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
         const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const move=new THREE.Vector3();
