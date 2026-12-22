@@ -391,8 +391,11 @@ def render_build_game():
       // Drag the mouse to look around. This works inside Streamlit's embedded iframe without pointer lock.
       let dragging=false,dragMoved=false,lastPointerX=0,lastPointerY=0;
       renderer.domElement.style.touchAction='none';
+      renderer.domElement.tabIndex=0;
+      renderer.domElement.style.outline='none';
       renderer.domElement.addEventListener('pointerdown',e=>{
         if(e.button!==0 && e.button!==2)return;
+        renderer.domElement.focus();
         dragging=true;dragMoved=false;lastPointerX=e.clientX;lastPointerY=e.clientY;
         renderer.domElement.setPointerCapture?.(e.pointerId);
         e.preventDefault();
@@ -417,8 +420,13 @@ def render_build_game():
       });
       renderer.domElement.addEventListener('pointercancel',()=>{dragging=false;});
       renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
-      document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
-      document.addEventListener('keyup',e=>keys[e.code]=false);
+      window.addEventListener('keydown',e=>{
+        if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+          keys[e.code]=true;e.preventDefault();
+        }
+      });
+      window.addEventListener('keyup',e=>{keys[e.code]=false;});
+      window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);});
       let vy=0,onGround=false;
       function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
       function placeBlock(){
