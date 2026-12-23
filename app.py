@@ -152,11 +152,18 @@ def clean_event_description(text):
     description = re.sub(r'\bבשעה\s*\d{1,2}(?::\d{2})?\b', '', description)
     description = re.sub(r'^\s*ב[-־]?\s*\d{1,2}(?::\d{2})?\s*', '', description)
     description = re.sub(r'^\s*(?:יש\s+לי|יש\s+לנו|אני\s+צריך\s+|אני\s+צריכה\s+)', '', description)
-    description = re.sub(r'^\s*[,.:;\-–—]+\s*|\s*[,.:;\-–—]+\s*    if not target_time:
+    description = re.sub(r'^\s*[,.:;\-–—]+\s*|\s*[,.:;\-–—]+\s*$', '', description)
+    description = clean_text(description)
+    return description or clean_text(text)
+
+
+def add_event(user_email, text):
+    target_date, target_time = parse_hebrew_datetime(text)
+    if not target_time:
         return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
     try:
         db.add_schedule_event(user_email, target_date, target_time, clean_event_description(text))
-        return f"✅ נשמר בלו״ז שלך: '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
+        return f"✅ נשמר בלו״ז שלך: '{clean_event_description(text)}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
     except Exception:
         logger.exception("Failed to save event for %s", user_email)
         return "❌ שמירת האירוע נכשלה. נסה שוב מאוחר יותר."
@@ -255,11 +262,11 @@ def check_schedule(current_user, query_text):
     if target_time:
         if not all_day_events:
             return f"אין {owner_label} אירועים בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
-        return f"📅 האירועים {owner_title} בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in all_day_events])
+        return f"📅 האירועים {owner_title} בשעה {target_time}:\n" + "\n".join([f"- {clean_event_description(e['description'])}" for e in all_day_events])
 
     if not all_day_events:
         return f"אין {owner_label} אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
-    return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
+    return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {clean_event_description(e['description'])}" for e in all_day_events])
 
 @st.dialog("🐍 משחק סנייק", width="large")
 def render_snake_game():
@@ -1028,7 +1035,7 @@ def check_schedule(current_user, query_text):
         for u in all_users:
             u_events = get_events_for_user_on_date(u, target_date, target_time, viewer_is_admin=True)
             if u_events:
-                lines = [f"  - בשעה {e['time']}: {e['description']}" for e in u_events]
+                lines = [f"  - בשעה {e['time']}: {clean_event_description(e['description'])}" for e in u_events]
                 user_name_rows = users_df[users_df["email"] == u]
                 display_name = user_name_rows.iloc[0]["full_name"] or u
                 sections.append(f"**👤 {display_name} ({u}):**\n" + "\n".join(lines))
@@ -1082,11 +1089,11 @@ def check_schedule(current_user, query_text):
     if target_time:
         if not all_day_events:
             return f"אין {owner_label} אירועים בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
-        return f"📅 האירועים {owner_title} בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in all_day_events])
+        return f"📅 האירועים {owner_title} בשעה {target_time}:\n" + "\n".join([f"- {clean_event_description(e['description'])}" for e in all_day_events])
 
     if not all_day_events:
         return f"אין {owner_label} אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
-    return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
+    return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {clean_event_description(e['description'])}" for e in all_day_events])
 
 @st.dialog("🐍 משחק סנייק", width="large")
 def render_snake_game():
@@ -1496,7 +1503,7 @@ def render_admin_panel(current_user):
             "בחר אירוע לעריכה או למחיקה",
             recurring_ids,
             format_func=lambda event_id: next(
-                f'{item["email"]} | {item["day"]} {item["time"]} | {item["description"]}'
+                f'{item["email"]} | {item["day"]} {item["time"]} | {clean_event_description(item["description"])}'
                 for item in recurring_rows if item["id"] == event_id
             ),
             key="selected_recurring_event",
