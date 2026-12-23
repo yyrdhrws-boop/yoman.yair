@@ -132,6 +132,16 @@ def delete_user(email):
         return False, "מחיקת המשתמש נכשלה. לא בוצע שינוי יזום נוסף."
 
 
+def delete_expired_schedule_events(email, today, current_time):
+    """Delete only one-time events whose date/time has already passed."""
+    uid = user_id_for_email(email)
+    if not uid:
+        return
+    table = get_supabase().table("user_schedule_events")
+    table.delete().eq("user_id", uid).lt("event_date", today).execute()
+    table.delete().eq("user_id", uid).eq("event_date", today).lt("event_time", current_time).execute()
+
+
 def load_user_events(email):
     uid = user_id_for_email(email)
     if not uid:
