@@ -979,9 +979,6 @@ else:
                 render_admin_panel(current_user)
         else:
             render_schedule_chat(current_user)
-, '', description)
-    description = clean_text(description)
-    return description or clean_text(text)
 
 
 def add_event(user_email, text):
