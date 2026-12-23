@@ -35,6 +35,8 @@ if "logged_in_user" not in st.session_state:
     st.session_state.logged_in_user = None
 if "messages" not in st.session_state:
     st.session_state.messages = []
+if "app_section" not in st.session_state:
+    st.session_state.app_section = "home"
 
 def clean_text(text):
     if pd.isna(text):
@@ -875,6 +877,7 @@ elif st.session_state.logged_in_user is None:
                     try:
                         if verify_login(clean_user, clean_pass):
                             st.session_state.logged_in_user = clean_user
+                            st.session_state.app_section = "home"
                             st.session_state.messages = []
                             st.session_state.login_failures = 0
                             st.session_state.login_locked_until = 0.0
@@ -912,20 +915,51 @@ else:
 
     col1, col2 = st.columns([4, 1])
     with col1:
-        st.title(f"📅 שלום, {current_user}")
+        st.title(f"שלום, {current_user}")
     with col2:
         if st.button("התנתק"):
             st.session_state.logged_in_user = None
+            st.session_state.app_section = "home"
             st.session_state.messages = []
             st.rerun()
 
-    if is_admin:
-        tab_schedule, tab_all_events, tab_admin = st.tabs(["📅 הלו\"ז שלי", "📋 אירועי כל המשתמשים", "⚙️ ניהול משתמשים"])
-        with tab_schedule:
+    # מסך בחירת אזור לאחר ההתחברות
+    if st.session_state.app_section == "home":
+        st.subheader("לאן תרצה להיכנס?")
+        choice_games, choice_calendar = st.columns(2)
+        with choice_games:
+            if st.button("🎮 משחקים", use_container_width=True, type="primary"):
+                st.session_state.app_section = "games"
+                st.rerun()
+        with choice_calendar:
+            if st.button("📅 יומן", use_container_width=True, type="primary"):
+                st.session_state.app_section = "calendar"
+                st.rerun()
+
+    elif st.session_state.app_section == "games":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        st.header("🎮 אזור המשחקים")
+        game_snake, game_build = st.columns(2)
+        with game_snake:
+            if st.button("🐍 משחק סנייק", use_container_width=True, type="primary"):
+                render_snake_game()
+        with game_build:
+            if st.button("🧱 עולם הבנייה", use_container_width=True, type="primary"):
+                render_build_game()
+
+    elif st.session_state.app_section == "calendar":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        if is_admin:
+            tab_schedule, tab_all_events, tab_admin = st.tabs(["📅 הלו\"ז שלי", "📋 אירועי כל המשתמשים", "⚙️ ניהול משתמשים"])
+            with tab_schedule:
+                render_schedule_chat(current_user)
+            with tab_all_events:
+                render_all_schedules_view()
+            with tab_admin:
+                render_admin_panel(current_user)
+        else:
             render_schedule_chat(current_user)
-        with tab_all_events:
-            render_all_schedules_view()
-        with tab_admin:
-            render_admin_panel(current_user)
-    else:
-        render_schedule_chat(current_user)
