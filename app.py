@@ -141,6 +141,842 @@ def parse_hebrew_datetime(text):
 
     return target_date, f"{hour:02d}:{minute:02d}"
 
+def clean_event_description(text):
+    """Remove date/time phrases and first-person wording from a natural-language event."""
+    description = clean_text(text)
+    description = re.sub(
+        r'^\s*(?:היום|מחרתיים|מחר|ביום\s+(?:שני|שלישי|רביעי|חמישי|שישי|שבת|ראשון)|יום\s+(?:שני|שלישי|רביעי|חמישי|שישי|שבת|ראשון))\s*',
+        '',
+        description
+    )
+    description = re.sub(r'\bבשעה\s*\d{1,2}(?::\d{2})?\b', '', description)
+    description = re.sub(r'^\s*ב[-־]?\s*\d{1,2}(?::\d{2})?\s*', '', description)
+    description = re.sub(r'^\s*(?:יש\s+לי|יש\s+לנו|אני\s+צריך\s+|אני\s+צריכה\s+)', '', description)
+    description = re.sub(r'^\s*[,.:;\-–—]+\s*|\s*[,.:;\-–—]+\s*    if not target_time:
+        return "לא זיהיתי שעה. נסה לכתוב למשל: 'ביום חמישי בשעה 17:00 אימון'"
+    try:
+        db.add_schedule_event(user_email, target_date, target_time, clean_event_description(text))
+        return f"✅ נשמר בלו״ז שלך: '{text}' (תאריך: {target_date.strftime('%d/%m/%Y')}, שעה: {target_time})"
+    except Exception:
+        logger.exception("Failed to save event for %s", user_email)
+        return "❌ שמירת האירוע נכשלה. נסה שוב מאוחר יותר."
+
+
+def load_recurring_events(user_email, day_of_week):
+    day_names = {v: k for k, v in DAYS_MAP.items()}
+    try:
+        return db.load_recurring_events(user_email, day_names[day_of_week], day_of_week)
+    except Exception:
+        logger.exception("Failed to load recurring events")
+        st.error("לא ניתן לקרוא את האירועים הקבועים כרגע.")
+        raise RuntimeError("Recurring events unavailable")
+
+def get_events_for_user_on_date(user_email, target_date, target_time=None, viewer_is_admin=False):
+    date_str = target_date.strftime("%Y-%m-%d")
+    day_of_week = target_date.weekday()
+
+    all_saved_events = load_user_events(user_email)
+    personal_events = [e for e in all_saved_events if e["date"] == date_str]
+
+    # אירועים קבועים מוצגים למנהל בלבד.
+    recurring_events = load_recurring_events(user_email, day_of_week) if viewer_is_admin else []
+
+    all_day_events = sorted(personal_events + recurring_events, key=lambda x: x["time"])
+    if target_time:
+        all_day_events = [e for e in all_day_events if e["time"] == target_time]
+    return all_day_events
+
+def check_schedule(current_user, query_text):
+    is_admin = is_user_admin(current_user)
+    target_date, target_time = parse_hebrew_datetime(query_text)
+
+    if re.search(r'מה יש לכולם', query_text):
+        if not is_admin:
+            return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
+
+        users_df = get_all_users_df()
+        all_users = users_df["email"].tolist()
+
+        sections = []
+        for u in all_users:
+            u_events = get_events_for_user_on_date(u, target_date, target_time, viewer_is_admin=True)
+            if u_events:
+                lines = [f"  - בשעה {e['time']}: {clean_event_description(e['description'])}" for e in u_events]
+                user_name_rows = users_df[users_df["email"] == u]
+                display_name = user_name_rows.iloc[0]["full_name"] or u
+                sections.append(f"**👤 {display_name} ({u}):**\n" + "\n".join(lines))
+
+        header_time = f" בשעה {target_time}" if target_time else ""
+        if not sections:
+            return f"אין אירועים מתוכננים לאף משתמש ({target_date.strftime('%d/%m/%Y')}{header_time})."
+        return f"📅 כל האירועים ({target_date.strftime('%d/%m/%Y')}{header_time}):\n\n" + "\n\n".join(sections)
+
+    target_user = current_user
+    # תמיכה בחיפוש לפי אימייל מלא או תחילת אימייל (למשל "מה יש ל-binyamin@example.com" או "מה יש לבנימין")
+    email_match = re.search(r'מה יש ל-?([a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+)', query_text)
+    if email_match:
+        requested_user = clean_email(email_match.group(1))
+        if requested_user != current_user and not is_admin:
+            return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
+        target_user = requested_user
+    else:
+        other_user_match = re.search(r'מה יש (ל[^\s\?]+)', query_text)
+        if other_user_match:
+            extracted_word = other_user_match.group(1)
+            if extracted_word != "לי":
+                if not is_admin:
+                    return "🔒 אין לך הרשאה לצפות במשימות של משתמשים אחרים. תוכל לבדוק רק את הלו\"ז האישי שלך."
+                # חיפוש לפי שם פרטי או תחילת כתובת אימייל.
+                search_term = clean_text(extracted_word[1:]).lower()
+                users_df = get_all_users_df()
+                matches = users_df[
+                    users_df["email"].str.startswith(search_term, na=False)
+                    | users_df["full_name"].str.lower().str.split().apply(lambda parts: search_term in parts)
+                ]
+                if len(matches) == 1:
+                    target_user = matches.iloc[0]["email"]
+                elif len(matches) > 1:
+                    names = [f'{row["full_name"] or row["email"]} ({row["email"]})' for _, row in matches.iterrows()]
+                    return "מצאתי כמה משתמשים מתאימים. נא לציין אימייל מלא: " + ", ".join(names)
+                else:
+                    return f"לא נמצא משתמש בשם או באימייל '{search_term}'."
+
+    all_day_events = get_events_for_user_on_date(target_user, target_date, target_time, viewer_is_admin=is_admin)
+    users_for_label = get_all_users_df()
+    selected_rows = users_for_label[users_for_label["email"] == target_user]
+    display_name = (
+        str(selected_rows.iloc[0]["full_name"]).strip()
+        if not selected_rows.empty and str(selected_rows.iloc[0]["full_name"]).strip()
+        else target_user
+    )
+    owner_label = "לך" if target_user == current_user else f"ל-{display_name}"
+    owner_title = "שלך" if target_user == current_user else f"של {display_name}"
+
+    if target_time:
+        if not all_day_events:
+            return f"אין {owner_label} אירועים בשעה {target_time} ({target_date.strftime('%d/%m/%Y')})."
+        return f"📅 האירועים {owner_title} בשעה {target_time}:\n" + "\n".join([f"- {e['description']}" for e in all_day_events])
+
+    if not all_day_events:
+        return f"אין {owner_label} אירועים מתוכננים ליום זה ({target_date.strftime('%d/%m/%Y')})."
+    return f"📅 האירועים {owner_title} ({target_date.strftime('%d/%m/%Y')}):\n" + "\n".join([f"- בשעה {e['time']}: {e['description']}" for e in all_day_events])
+
+@st.dialog("🐍 משחק סנייק", width="large")
+def render_snake_game():
+    st.caption("השתמש בחיצים או במקשי W/A/S/D. בטלפון אפשר להשתמש בכפתורי הכיוון.")
+    game_html = r"""
+    <div style="font-family:Arial,sans-serif;text-align:center;color:#17202a">
+      <div style="font-size:18px;font-weight:700;margin:4px">ניקוד: <span id="score">0</span></div>
+      <canvas id="board" width="400" height="400" tabindex="0"
+        style="width:min(100%,400px);height:auto;background:#101820;border:3px solid #52616b;border-radius:12px;display:block;margin:8px auto;outline:none"></canvas>
+      <div id="status" style="min-height:24px;font-weight:700;margin:6px">לחץ על התחל כדי לשחק</div>
+      <button id="start" style="padding:9px 22px;border:0;border-radius:8px;background:#16834a;color:white;font-size:16px;cursor:pointer">התחל / משחק חדש</button>
+      <div style="display:grid;grid-template-columns:repeat(3,54px);gap:6px;justify-content:center;margin:12px auto">
+        <span></span><button data-dir="up">⬆️</button><span></span>
+        <button data-dir="left">⬅️</button><button data-dir="down">⬇️</button><button data-dir="right">➡️</button>
+      </div>
+      <div style="font-size:12px;color:#52616b">אכול את הריבועים האדומים, צבור נקודות והימנע מהקירות ומהנחש.</div>
+    </div>
+    <script>
+    (() => {
+      const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
+      const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
+      const startBtn=document.getElementById('start'),cell=20,count=20;
+      let snake,food,dir,nextDir,score,timer,running=false;
+      function placeFood(){ do {food={x:Math.floor(Math.random()*count),y:Math.floor(Math.random()*count)};} while(snake.some(p=>p.x===food.x&&p.y===food.y));}
+      function draw(){
+        ctx.fillStyle='#101820';ctx.fillRect(0,0,400,400);
+        // עדין של לוח המשחק
+        ctx.strokeStyle='rgba(255,255,255,.045)';ctx.lineWidth=1;
+        for(let n=1;n<count;n++){ctx.beginPath();ctx.moveTo(n*cell,0);ctx.lineTo(n*cell,400);ctx.stroke();ctx.beginPath();ctx.moveTo(0,n*cell);ctx.lineTo(400,n*cell);ctx.stroke();}
+        // תפוח אדום עם גבעול ועלעל
+        const fx=food.x*cell+10,fy=food.y*cell+11;
+        ctx.save();ctx.translate(fx,fy);
+        ctx.fillStyle='#e53935';ctx.beginPath();ctx.arc(-3,1,7,0,Math.PI*2);ctx.arc(4,1,7,0,Math.PI*2);ctx.quadraticCurveTo(8,10,0,10);ctx.quadraticCurveTo(-8,10,-10,2);ctx.fill();
+        ctx.strokeStyle='#704321';ctx.lineWidth=2.3;ctx.beginPath();ctx.moveTo(0,-5);ctx.quadraticCurveTo(1,-9,3,-11);ctx.stroke();
+        ctx.fillStyle='#63c653';ctx.beginPath();ctx.ellipse(7,-8,5,2.5,-.5,0,Math.PI*2);ctx.fill();
+        ctx.restore();
+        // גוף הנחש: ריבועים ירוקים; הראש נשאר עגול ומעוצב
+        snake.forEach((p,i)=>{
+          const x=p.x*cell+10,y=p.y*cell+10;
+          if(i===0){
+            ctx.fillStyle='#a6e66b';
+            ctx.beginPath();ctx.arc(x,y,9,0,Math.PI*2);ctx.fill();
+            ctx.strokeStyle='rgba(10,65,25,.55)';ctx.lineWidth=1.2;ctx.stroke();
+          }else{
+            const size=16;
+            ctx.fillStyle=i%2?'#55bd58':'#48aa50';
+            ctx.fillRect(x-size/2,y-size/2,size,size);
+            ctx.strokeStyle='rgba(10,65,25,.65)';ctx.lineWidth=1.2;
+            ctx.strokeRect(x-size/2,y-size/2,size,size);
+            ctx.fillStyle='rgba(220,255,190,.28)';
+            ctx.fillRect(x-size/2+3,y-size/2+3,3,3);
+          }
+        });
+        // פנים, עיניים ולשון על ראש הנחש
+        if(snake.length){
+          const h=snake[0],cx=h.x*cell+10,cy=h.y*cell+10;
+          const perp={x:-dir.y,y:dir.x};
+          for(const side of [-1,1]){
+            const ex=cx+dir.x*3+perp.x*side*4,ey=cy+dir.y*3+perp.y*side*4;
+            ctx.fillStyle='white';ctx.beginPath();ctx.arc(ex,ey,2.5,0,Math.PI*2);ctx.fill();
+            ctx.fillStyle='#142018';ctx.beginPath();ctx.arc(ex+dir.x*.8,ey+dir.y*.8,1.2,0,Math.PI*2);ctx.fill();
+          }
+          ctx.strokeStyle='#ef6570';ctx.lineWidth=2;ctx.lineCap='round';ctx.beginPath();
+          ctx.moveTo(cx+dir.x*8,cy+dir.y*8);ctx.lineTo(cx+dir.x*13-dir.y*2,cy+dir.y*13+dir.x*2);ctx.stroke();
+        }
+      }
+      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;}
+      function tick(){
+        dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
+        if(head.x<0||head.y<0||head.x>=count||head.y>=count||snake.some((p,i)=>i<snake.length-1&&p.x===head.x&&p.y===head.y)){end();return;}
+        snake.unshift(head);
+        if(head.x===food.x&&head.y===food.y){score+=10;scoreEl.textContent=score;placeFood();}else snake.pop();
+        draw();
+      }
+      function setDir(d){if(!running)return;const map={up:{x:0,y:-1},down:{x:0,y:1},left:{x:-1,y:0},right:{x:1,y:0}};const n=map[d];if(n.x!==-dir.x||n.y!==-dir.y)nextDir=n;}
+      function start(){clearInterval(timer);snake=[{x:10,y:10},{x:9,y:10},{x:8,y:10}];dir={x:1,y:0};nextDir=dir;score=0;scoreEl.textContent='0';running=true;statusEl.textContent='בהצלחה!';placeFood();draw();timer=setInterval(tick,125);canvas.focus();}
+      document.addEventListener('keydown',e=>{const k=e.key.toLowerCase();const keys={arrowup:'up',w:'up',arrowdown:'down',s:'down',arrowleft:'left',a:'left',arrowright:'right',d:'right'};if(keys[k]){e.preventDefault();setDir(keys[k]);}});
+      document.querySelectorAll('[data-dir]').forEach(b=>{b.style.cssText='padding:10px;border:0;border-radius:8px;background:#e8eef2;font-size:18px;cursor:pointer';b.addEventListener('click',()=>setDir(b.dataset.dir));});
+      startBtn.addEventListener('click',start);snake=[{x:10,y:10}];food={x:15,y:10};draw();
+    })();
+    </script>
+    """
+    components.html(game_html, height=570, scrolling=False)
+
+
+
+@st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
+def render_build_game():
+    st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
+    game_html = r"""
+    <div id="voxel-shell" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
+      <div id="voxel-game">
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:5px 0 9px">
+        <strong>🧱 Minecraft</strong>
+      </div>
+      <div style="display:flex;gap:7px;justify-content:center;flex-wrap:wrap;margin:5px 0 9px">
+        <button class="block" data-color="#4caf50">🟩 דשא</button>
+        <button class="block" data-color="#8b5a2b">🟫 אדמה</button>
+        <button class="block" data-color="#888f98">⬜ אבן</button>
+        <button class="block" data-color="#a66a32">🪵 עץ</button>
+        <button class="block" data-color="#e0c04e">🟨 חול</button>
+      </div>
+      <div style="position:relative;width:100%;height: min(58vh,520px);min-height:330px;background:#9bd7f5;border-radius:10px;overflow:hidden">
+        <div id="view" style="width:100%;height:100%;cursor:crosshair"></div>
+        <div style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);color:white;font-size:23px;text-shadow:0 1px 3px #000;pointer-events:none">+</div>
+        <div style="position:absolute;left:8px;top:8px;background:#0008;color:white;padding:5px 8px;border-radius:6px;font-size:12px">לחץ על העולם לנעילת העכבר · Esc לשחרור</div>
+      </div>
+      <div style="display:flex;justify-content:center;gap:9px;flex-wrap:wrap;margin:10px">
+        <button id="add-block">＋ הוסף בלוק</button><button id="remove-block">－ הסר בלוק</button><button id="reset-world">↻ עולם חדש</button>
+      </div>
+      <div style="display:flex;justify-content:center;align-items:center;gap:8px;flex-wrap:wrap;margin:8px">
+        <button class="move" data-key="KeyW">⬆ קדימה</button>
+        <button class="move" data-key="KeyA">⬅ שמאלה</button>
+        <button class="move" data-key="KeyS">⬇ אחורה</button>
+        <button class="move" data-key="KeyD">➡ ימינה</button>
+        <button class="move" data-key="Space">⤒ קפיצה</button>
+      </div>
+      <div id="game-status" style="font-size:13px;color:#52616b">בלוק נבחר: דשא</div>
+      </div>
+    </div>
+    <style>
+      #voxel-shell button{border:0;border-radius:7px;padding:8px 12px;background:#e7edf1;cursor:pointer;font-weight:600}
+      #voxel-game button{border:0;border-radius:7px;padding:8px 12px;background:#e7edf1;cursor:pointer;font-weight:600}
+      #voxel-game button.selected{background:#267a45;color:white;outline:2px solid #174d2b}
+      #voxel-game #add-block{background:#218849;color:white}#voxel-game #remove-block{background:#b9473f;color:white}
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+    (()=>{
+      const host=document.getElementById('view'),status=document.getElementById('game-status');
+      if(!window.THREE){status.textContent='לא ניתן לטעון את מנוע התלת־ממד. בדוק חיבור לאינטרנט ורענן.';return;}
+      const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bd7f5);scene.fog=new THREE.Fog(0x9bd7f5,18,42);
+      const camera=new THREE.PerspectiveCamera(72,host.clientWidth/host.clientHeight,.1,100);camera.position.set(8,3.2,13);
+      const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.shadowMap.enabled=true;host.appendChild(renderer.domElement);
+      scene.add(new THREE.HemisphereLight(0xffffff,0x71845d,1.5));const sun=new THREE.DirectionalLight(0xffffff,1.1);sun.position.set(8,18,10);scene.add(sun);
+      const materials={};const colors=['#4caf50','#8b5a2b','#888f98','#a66a32','#e0c04e'];let selected=colors[0];
+      colors.forEach(c=>materials[c]=new THREE.MeshLambertMaterial({color:c}));
+      const geo=new THREE.BoxGeometry(1,1,1),blocks=new Map(),ray=new THREE.Raycaster(),center=new THREE.Vector2(0,0);
+      function key(x,y,z){return x+','+y+','+z;}
+      function put(x,y,z,color){const k=key(x,y,z);if(blocks.has(k))return;const m=new THREE.Mesh(geo,materials[color]||materials[colors[0]]);m.position.set(x,y,z);m.userData={x,y,z};scene.add(m);blocks.set(k,m);}
+      function remove(m){if(!m)return;scene.remove(m);blocks.delete(key(m.userData.x,m.userData.y,m.userData.z));}
+      function clearWorld(){for(const m of blocks.values())scene.remove(m);blocks.clear();for(let x=-9;x<=9;x++)for(let z=-9;z<=9;z++){put(x,-1,z,colors[1]);put(x,0,z,colors[0]);}for(let x=-4;x<=-2;x++)for(let y=1;y<=3;y++)put(x,y,-4,colors[2]);for(let y=1;y<=3;y++)put(4,y,-2,colors[3]);put(4,4,-2,colors[0]);}
+      clearWorld();
+      // Block-built Roblox-style player avatar.
+      const player=new THREE.Group();scene.add(player);
+      const skin=new THREE.MeshLambertMaterial({color:0xf2bd91});
+      const shirt=new THREE.MeshLambertMaterial({color:0x2878d0});
+      const pants=new THREE.MeshLambertMaterial({color:0x263b70});
+      const avatarParts=[];
+      function avatarBox(w,h,d,mat,x,y,z,limb=false){
+        const pivot=new THREE.Group();pivot.position.set(x,y,z);player.add(pivot);
+        const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);mesh.position.y=limb?-h/2:0;pivot.add(mesh);
+        if(limb)avatarParts.push(pivot);return pivot;
+      }
+      avatarBox(.72,.85,.38,shirt,0,1.25,0);
+      avatarBox(.55,.55,.55,skin,0,2.0,0);
+      avatarBox(.28,.85,.3,skin,-.52,1.55,0,true);
+      avatarBox(.28,.85,.3,skin,.52,1.55,0,true);
+      avatarBox(.32,.9,.34,pants,-.2,.9,0,true);
+      avatarBox(.32,.9,.34,pants,.2,.9,0,true);
+      let playerX=0,playerZ=7,playerY=.05,vy=0,onGround=true;
+      let yaw=0,pitch=-.18,cameraDistance=5;const keys={};
+      function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
+      function syncCamera(){
+        const back=new THREE.Vector3(Math.sin(yaw),0,Math.cos(yaw));
+        camera.position.set(playerX+back.x*cameraDistance,playerY+2.0+cameraDistance*.2,playerZ+back.z*cameraDistance);
+        look();
+      }
+      player.position.set(playerX,playerY,playerZ);
+      syncCamera();
+      // Drag the mouse to look around. This works inside Streamlit's embedded iframe without pointer lock.
+      let dragging=false,dragMoved=false,lastPointerX=0,lastPointerY=0;
+      renderer.domElement.style.touchAction='none';
+      renderer.domElement.addEventListener('wheel',e=>{
+        e.preventDefault();
+        cameraDistance=Math.max(2.5,Math.min(20,cameraDistance+Math.sign(e.deltaY)*.9));
+        syncCamera();
+      },{passive:false});
+      renderer.domElement.tabIndex=0;
+      renderer.domElement.style.outline='none';
+      renderer.domElement.addEventListener('pointerdown',e=>{
+        if(e.button!==0 && e.button!==2)return;
+        renderer.domElement.focus();
+        dragging=true;dragMoved=false;lastPointerX=e.clientX;lastPointerY=e.clientY;
+        renderer.domElement.setPointerCapture?.(e.pointerId);
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointermove',e=>{
+        if(!dragging)return;
+        const dx=e.clientX-lastPointerX,dy=e.clientY-lastPointerY;
+        if(Math.abs(dx)+Math.abs(dy)>2)dragMoved=true;
+        yaw-=dx*.006;pitch-=dy*.006;
+        pitch=Math.max(-1.45,Math.min(1.45,pitch));look();
+        lastPointerX=e.clientX;lastPointerY=e.clientY;
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointerup',e=>{
+        if(!dragging)return;
+        dragging=false;
+        if(!dragMoved){
+          if(e.button===0)placeBlockAt(e);
+          else if(e.button===2)removeTarget();
+        }
+        e.preventDefault();
+      });
+      renderer.domElement.addEventListener('pointercancel',()=>{dragging=false;});
+      renderer.domElement.addEventListener('contextmenu',e=>e.preventDefault());
+      window.addEventListener('keydown',e=>{
+        if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code)){
+          keys[e.code]=true;e.preventDefault();
+        }
+      });
+      window.addEventListener('keyup',e=>{keys[e.code]=false;});
+      window.addEventListener('blur',()=>{Object.keys(keys).forEach(k=>keys[k]=false);});
+      function collides(x,z){
+        const radius=.34,bodyBottom=playerY+.45,bodyTop=playerY+2.25;
+        for(const m of blocks.values()){
+          const p=m.position;
+          if(Math.abs(x-p.x)<.5+radius && Math.abs(z-p.z)<.5+radius &&
+             bodyTop>p.y-.5 && bodyBottom<p.y+.5) return true;
+        }
+        return false;
+      }
+      function target(){ray.setFromCamera(center,camera);const hits=ray.intersectObjects([...blocks.values()],false);return hits.length&&hits[0].distance<7?hits[0]:null;}
+      function placeBlock(){
+        const h=target();
+        if(h){const p=h.object.position.clone().add(h.face.normal);put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);status.textContent='הבלוק נוסף!';}
+        else {const dir=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const x=Math.round(camera.position.x+dir.x*3),z=Math.round(camera.position.z+dir.z*3);put(x,1,z,selected);status.textContent='הבלוק נוסף מולך!';}
+      }
+      function placeBlockAt(event){
+        const rect=renderer.domElement.getBoundingClientRect();
+        const pointer=new THREE.Vector2(
+          ((event.clientX-rect.left)/rect.width)*2-1,
+          -((event.clientY-rect.top)/rect.height)*2+1
+        );
+        ray.setFromCamera(pointer,camera);
+        const hits=ray.intersectObjects([...blocks.values()],false);
+        if(hits.length){
+          const hit=hits[0];
+          const p=hit.object.position.clone().add(hit.face.normal);
+          put(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);
+          status.textContent='הבלוק נוצר במקום שעליו לחצת!';
+          return;
+        }
+        // If the click points at empty space, place the block on the ground plane at that screen position.
+        const ground=new THREE.Plane(new THREE.Vector3(0,1,0),-.5);
+        const point=new THREE.Vector3();
+        if(ray.ray.intersectPlane(ground,point) && Math.abs(point.x)<=9.5 && Math.abs(point.z)<=9.5){
+          put(Math.round(point.x),1,Math.round(point.z),selected);
+          status.textContent='הבלוק נוצר במקום שעליו לחצת!';
+        }else{
+          status.textContent='אין משטח פנוי במקום הזה. לחץ על הקרקע או על צד של בלוק.';
+        }
+      }
+      function removeTarget(){const h=target();if(!h){status.textContent='כוון למרכז בלוק קרוב כדי להסיר אותו.';return;}remove(h.object);status.textContent='הבלוק הוסר.';}
+      document.getElementById('add-block').onclick=placeBlock;
+      document.getElementById('remove-block').onclick=removeTarget;
+
+      document.querySelectorAll('#voxel-game .move').forEach(b=>{
+        const code=b.dataset.key;
+        const start=e=>{e.preventDefault();keys[code]=true;};
+        const stop=e=>{e.preventDefault();keys[code]=false;};
+        b.addEventListener('pointerdown',start);b.addEventListener('pointerup',stop);
+        b.addEventListener('pointerleave',stop);b.addEventListener('pointercancel',stop);
+      });
+      document.getElementById('reset-world').onclick=()=>{clearWorld();playerX=0;playerZ=7;playerY=.05;vy=0;onGround=true;yaw=0;pitch=-.18;player.position.set(playerX,playerY,playerZ);syncCamera();status.textContent='העולם נבנה מחדש.';};
+      document.querySelectorAll('#voxel-game .block').forEach((b,i)=>{if(i===0)b.classList.add('selected');b.onclick=()=>{selected=b.dataset.color;document.querySelectorAll('#voxel-game .block').forEach(x=>x.classList.remove('selected'));b.classList.add('selected');status.textContent='בלוק נבחר: '+b.textContent.trim();};});
+      let last=performance.now();function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.05);last=now;
+        const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));const move=new THREE.Vector3();
+        if(keys.KeyW||keys.ArrowUp)move.add(forward);if(keys.KeyS||keys.ArrowDown)move.sub(forward);if(keys.KeyD||keys.ArrowRight)move.add(right);if(keys.KeyA||keys.ArrowLeft)move.sub(right);
+        let walking=false;
+        if(move.lengthSq()){
+          walking=true;move.normalize().multiplyScalar(5*dt);
+          const nx=Math.max(-10,Math.min(10,playerX+move.x)),nz=Math.max(-10,Math.min(10,playerZ+move.z));
+          if(!collides(nx,playerZ))playerX=nx;
+          if(!collides(playerX,nz))playerZ=nz;
+          player.rotation.y=Math.atan2(-move.x,-move.z);
+        }
+        if(keys.Space&&onGround){vy=6;onGround=false;}
+        const previousFeet=playerY+.45;
+        vy-=16*dt;
+        playerY+=vy*dt;
+        onGround=false;
+        // Land on the highest block crossed while falling, not just on the world floor.
+        if(vy<=0){
+          const nextFeet=playerY+.45;
+          let landingTop=null;
+          for(const m of blocks.values()){
+            const p=m.position;
+            const overlapsXZ=Math.abs(playerX-p.x)<.5+.34 && Math.abs(playerZ-p.z)<.5+.34;
+            const top=p.y+.5;
+            if(overlapsXZ && previousFeet>=top-.03 && nextFeet<=top && (landingTop===null||top>landingTop)){
+              landingTop=top;
+            }
+          }
+          if(landingTop!==null){
+            playerY=landingTop-.45;
+            vy=0;
+            onGround=true;
+          }
+        }
+        if(playerY<.05){playerY=.05;vy=0;onGround=true;}
+        player.position.set(playerX,playerY,playerZ);
+        avatarParts.forEach((part,i)=>{part.rotation.x=walking&&onGround?Math.sin(now*.012+(i%2)*Math.PI)*.55:0;});
+        syncCamera();
+        renderer.render(scene,camera);
+      }requestAnimationFrame(animate);
+      new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
+    })();
+    </script>
+    """
+    components.html(game_html, height=650, scrolling=False)
+
+def render_schedule_chat(current_user):
+    is_admin = is_user_admin(current_user)
+    for msg in st.session_state.messages:
+        with st.chat_message(msg["role"]):
+            st.markdown(msg["content"])
+
+    placeholder = "כתוב כאן (למשל: 'מה יש לכולם מחר?', 'מה יש ל-user@gmail.com היום?' או 'בשלישי ב-16:00 רופא')..." if is_admin else "כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."
+    if prompt := st.chat_input(placeholder):
+        clean_prompt = clean_text(prompt)
+        st.session_state.messages.append({"role": "user", "content": clean_prompt})
+        with st.chat_message("user"):
+            st.markdown(clean_prompt)
+
+        if re.search(r"סנייק|snake", clean_prompt, flags=re.IGNORECASE):
+            st.session_state.messages.append({"role": "assistant", "content": "🐍 פותח את משחק הסנייק!"})
+            with st.chat_message("assistant"):
+                st.markdown("🐍 פותח את משחק הסנייק!")
+            render_snake_game()
+        elif re.search(r"בניה|בנייה|minecraft", clean_prompt, flags=re.IGNORECASE):
+            st.session_state.messages.append({"role": "assistant", "content": "🧱 פותח את עולם הבנייה בתלת־ממד!"})
+            with st.chat_message("assistant"):
+                st.markdown("🧱 פותח את עולם הבנייה בתלת־ממד!")
+            render_build_game()
+        else:
+            if "מה יש" in clean_prompt or "?" in clean_prompt:
+                response = check_schedule(current_user, clean_prompt)
+            else:
+                response = add_event(current_user, clean_prompt)
+
+            st.session_state.messages.append({"role": "assistant", "content": response})
+            with st.chat_message("assistant"):
+                st.markdown(response)
+
+def render_admin_panel(current_user):
+    users_df = get_all_users_df()
+
+    st.divider()
+    st.subheader("🔁 ניהול אירועים קבועים")
+    st.caption("אירועים קבועים מוגדרים למשתמש מסוים וחוזרים מדי שבוע ביום ובשעה שנבחרו.")
+
+    day_options = list(DAYS_MAP.keys())
+    try:
+        recurring_rows = db.list_recurring_events()
+    except Exception:
+        logger.exception("Failed to load recurring events for admin")
+        recurring_rows = []
+        st.error("לא ניתן לטעון את רשימת האירועים הקבועים.")
+
+    with st.form("add_recurring_event_form", clear_on_submit=True):
+        st.markdown("**הוספת אירוע קבוע**")
+        recurring_user = st.selectbox(
+            "למי מיועד האירוע?",
+            users_df["email"].tolist(),
+            key="new_recurring_user",
+        )
+        recurring_day = st.selectbox("יום בשבוע", day_options, key="new_recurring_day")
+        recurring_time = st.time_input("שעה", value=datetime.strptime("09:00", "%H:%M").time(), key="new_recurring_time")
+        recurring_description = st.text_input("תיאור האירוע", key="new_recurring_description")
+        add_recurring = st.form_submit_button("הוסף אירוע קבוע")
+
+        if add_recurring:
+            if not recurring_user or not recurring_description.strip():
+                st.warning("יש לבחור משתמש ולהזין תיאור לאירוע.")
+            else:
+                try:
+                    db.add_recurring_event(
+                        recurring_user,
+                        recurring_day,
+                        recurring_time.strftime("%H:%M"),
+                        clean_text(recurring_description),
+                    )
+                    st.success("האירוע הקבוע נוסף בהצלחה.")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to add recurring event")
+                    st.error("הוספת האירוע הקבוע נכשלה.")
+
+    if recurring_rows:
+        st.markdown("**אירועים קבועים קיימים**")
+        recurring_df = pd.DataFrame([
+            {
+                "מזהה": item["id"],
+                "משתמש": item["email"],
+                "יום": item["day"],
+                "שעה": item["time"],
+                "תיאור": item["description"],
+            }
+            for item in recurring_rows
+        ])
+        st.dataframe(recurring_df, use_container_width=True, hide_index=True)
+
+        recurring_ids = [item["id"] for item in recurring_rows]
+        selected_recurring_id = st.selectbox(
+            "בחר אירוע לעריכה או למחיקה",
+            recurring_ids,
+            format_func=lambda event_id: next(
+                f'{item["email"]} | {item["day"]} {item["time"]} | {clean_event_description(item["description"])}'
+                for item in recurring_rows if item["id"] == event_id
+            ),
+            key="selected_recurring_event",
+        )
+        selected_recurring = next(item for item in recurring_rows if item["id"] == selected_recurring_id)
+        with st.form("edit_recurring_event_form"):
+            st.markdown("**עריכת אירוע קבוע**")
+            edit_user = st.selectbox(
+                "משתמש",
+                users_df["email"].tolist(),
+                index=users_df["email"].tolist().index(selected_recurring["email"])
+                if selected_recurring["email"] in users_df["email"].tolist() else 0,
+            )
+            edit_day = st.selectbox(
+                "יום בשבוע",
+                day_options,
+                index=day_options.index(selected_recurring["day"])
+                if selected_recurring["day"] in day_options else 0,
+            )
+            edit_time = st.time_input(
+                "שעה",
+                value=datetime.strptime(selected_recurring["time"], "%H:%M").time(),
+            )
+            edit_description = st.text_input("תיאור", value=selected_recurring["description"])
+            save_recurring = st.form_submit_button("שמור שינויים")
+            delete_recurring = st.form_submit_button("מחק אירוע קבוע")
+
+            if save_recurring:
+                if not edit_description.strip():
+                    st.warning("יש להזין תיאור לאירוע.")
+                else:
+                    try:
+                        db.update_recurring_event(
+                            selected_recurring_id,
+                            edit_user,
+                            edit_day,
+                            edit_time.strftime("%H:%M"),
+                            clean_text(edit_description),
+                        )
+                        st.success("האירוע הקבוע עודכן.")
+                        st.rerun()
+                    except Exception:
+                        logger.exception("Failed to update recurring event")
+                        st.error("עדכון האירוע הקבוע נכשל.")
+            if delete_recurring:
+                try:
+                    db.delete_recurring_event(selected_recurring_id)
+                    st.success("האירוע הקבוע נמחק.")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to delete recurring event")
+                    st.error("מחיקת האירוע הקבוע נכשלה.")
+    else:
+        st.info("אין עדיין אירועים קבועים במערכת.")
+
+    st.subheader("👥 רשימת משתמשים קיימים")
+    if not users_df.empty:
+        st.dataframe(users_df[["full_name", "email"]].rename(columns={"full_name": "שם", "email": "אימייל"}), use_container_width=True, hide_index=True)
+    else:
+        st.info("אין משתמשים רשומים בלשונית users.")
+
+    st.divider()
+    st.subheader("➕ הוספת משתמש חדש")
+    with st.form("add_user_form", clear_on_submit=True):
+        new_name = st.text_input("שם המשתמש:")
+        new_u = st.text_input("כתובת אימייל חדשה:")
+        new_p = st.text_input("סיסמה למשתמש החדש:", type="password")
+        add_btn = st.form_submit_button("הוסף משתמש")
+
+        if add_btn:
+            clean_new_u = clean_email(new_u)
+            clean_new_p = clean_text(new_p)
+            if not clean_text(new_name) or not clean_new_u or "@" not in clean_new_u or not clean_new_p:
+                st.warning("יש להזין שם, כתובת אימייל תקינה וסיסמה.")
+            else:
+                success, msg = create_new_user(clean_new_u, clean_new_p, clean_text(new_name))
+                if success:
+                    st.success(msg)
+                    st.rerun()
+                else:
+                    st.error(msg)
+
+    st.divider()
+    st.subheader("✏️ עדכון פרטי משתמש")
+    st.caption("כתובת האימייל נשארת קבועה. אפשר לעדכן שם, סיסמה או את שניהם.")
+    if not users_df.empty:
+        name_user = st.selectbox("בחר משתמש לעדכון", users_df["email"].tolist(), key="name_user_email")
+        name_rows = users_df[users_df["email"] == name_user]
+        current_name = name_rows.iloc[0]["full_name"] if not name_rows.empty else ""
+        with st.form("update_user_profile_form"):
+            updated_name = st.text_input("שם המשתמש", value=current_name)
+            updated_password = st.text_input(
+                "סיסמה חדשה (השאר ריק כדי לא לשנות)",
+                type="password",
+                help="הסיסמה החדשה חייבת להכיל לפחות 6 תווים.",
+            )
+            update_user_btn = st.form_submit_button("שמור פרטים")
+            if update_user_btn:
+                if not clean_text(updated_name):
+                    st.warning("יש להזין שם.")
+                elif updated_password and len(updated_password) < 6:
+                    st.warning("הסיסמה חייבת להכיל לפחות 6 תווים.")
+                else:
+                    try:
+                        if not db.update_user_name(name_user, clean_text(updated_name)):
+                            st.error("לא ניתן לעדכן את שם המשתמש.")
+                        else:
+                            if updated_password:
+                                db.update_user_password(name_user, updated_password)
+                            st.success(
+                                "שם המשתמש והסיסמה עודכנו."
+                                if updated_password else "שם המשתמש עודכן. הסיסמה נשארה ללא שינוי."
+                            )
+                            st.rerun()
+                    except Exception:
+                        logger.exception("Failed to update user profile")
+                        st.error("עדכון פרטי המשתמש נכשל.")
+
+    st.divider()
+    st.subheader("🗑️ מחיקת משתמש")
+    deletable_users = [u for u in users_df["email"].tolist() if u != current_user]
+    if deletable_users:
+        user_to_del = st.selectbox("בחר כתובת אימייל למחיקה:", deletable_users)
+        confirm_delete = st.checkbox(f"אני מאשר/ת למחוק לצמיתות את המשתמש ואת כל הנתונים שלו ({user_to_del})")
+        if st.button("מחק משתמש וכל הנתונים", type="primary", disabled=not confirm_delete):
+            deleted, del_msg = delete_user(user_to_del)
+            if deleted:
+                st.success(del_msg)
+                st.rerun()
+            else:
+                st.error(del_msg)
+    else:
+        st.info("אין משתמשים נוספים שניתן למחוק.")
+
+def render_all_schedules_view():
+    st.subheader("📋 צפייה מרוכזת באירועים של כל המשתמשים")
+    users_df = get_all_users_df()
+    all_users = users_df["email"].tolist()
+
+    selected_user = st.selectbox("בחר משתמש לצפייה:", ["כל המשתמשים"] + all_users)
+    target_users = all_users if selected_user == "כל המשתמשים" else [selected_user]
+
+    all_rows = []
+    for u in target_users:
+        saved = load_user_events(u)
+        for ev in saved:
+            all_rows.append({
+                "משתמש (אימייל)": u,
+                "תאריך": ev["date"],
+                "שעה": ev["time"],
+                "תיאור": ev["description"]
+            })
+
+    if all_rows:
+        df_all = pd.DataFrame(all_rows).sort_values(by=["תאריך", "שעה"])
+        st.dataframe(df_all, use_container_width=True, hide_index=True)
+    else:
+        st.info("אין אירועים חד-פעמיים שמורים עבור הבחירה הנוכחית.")
+
+# ==========================================
+# זרימת המסכים הראשית
+# ==========================================
+recovery_token = st.query_params.get("token_hash")
+recovery_type = st.query_params.get("type")
+
+if recovery_token and recovery_type == "recovery":
+    st.title("🔐 איפוס סיסמה")
+    st.write("בחר סיסמה חדשה לחשבון שלך.")
+    with st.form("complete_password_recovery_form"):
+        new_recovery_password = st.text_input("סיסמה חדשה", type="password")
+        confirm_recovery_password = st.text_input("אימות סיסמה חדשה", type="password")
+        reset_submitted = st.form_submit_button("עדכון סיסמה")
+    if reset_submitted:
+        if len(new_recovery_password) < 6:
+            st.error("הסיסמה חייבת להכיל לפחות 6 תווים.")
+        elif new_recovery_password != confirm_recovery_password:
+            st.error("הסיסמאות אינן תואמות.")
+        else:
+            try:
+                db.complete_password_recovery(recovery_token, new_recovery_password)
+                st.query_params.clear()
+                st.success("הסיסמה עודכנה בהצלחה. אפשר להתחבר עם הסיסמה החדשה.")
+                st.rerun()
+            except Exception:
+                logger.exception("Completing password recovery failed")
+                st.error("קישור האיפוס אינו תקף או שפג תוקפו. בקש קישור איפוס חדש.")
+elif st.session_state.logged_in_user is None:
+    if "login_failures" not in st.session_state:
+        st.session_state.login_failures = 0
+    if "login_locked_until" not in st.session_state:
+        st.session_state.login_locked_until = 0.0
+    st.title("🔐 התחברות למערכת")
+    with st.form("login_form"):
+        email_input = st.text_input("כתובת אימייל:")
+        password_input = st.text_input("סיסמה:", type="password")
+
+        col_login, col_forgot = st.columns(2)
+        with col_login:
+            submit_button = st.form_submit_button("התחבר", use_container_width=True)
+        with col_forgot:
+            forgot_button = st.form_submit_button("שכחתי את הסיסמה", use_container_width=True)
+
+        if submit_button:
+            now_ts = time.time()
+            if now_ts < st.session_state.login_locked_until:
+                remaining = int(st.session_state.login_locked_until - now_ts)
+                st.error(f"נחסמת זמנית עקב ניסיונות התחברות כושלים. נסה שוב בעוד {max(1, (remaining + 59) // 60)} דקות.")
+            else:
+                clean_user = clean_email(email_input)
+                clean_pass = clean_text(password_input)
+                if not clean_user or not clean_pass:
+                    st.warning("נא להזין כתובת אימייל וסיסמה.")
+                else:
+                    try:
+                        if verify_login(clean_user, clean_pass):
+                            st.session_state.logged_in_user = clean_user
+                            st.session_state.app_section = "home"
+                            st.session_state.messages = []
+                            st.session_state.login_failures = 0
+                            st.session_state.login_locked_until = 0.0
+                            st.rerun()
+                        else:
+                            st.session_state.login_failures += 1
+                            if st.session_state.login_failures >= 5:
+                                st.session_state.login_locked_until = time.time() + 15 * 60
+                                st.session_state.login_failures = 0
+                                st.error("יותר מדי ניסיונות כושלים. ההתחברות נחסמה ל־15 דקות.")
+                            else:
+                                left = 5 - st.session_state.login_failures
+                                st.error(f"❌ כתובת אימייל או סיסמה שגויים. נותרו {left} ניסיונות לפני חסימה זמנית.")
+                    except Exception:
+                        logger.exception("Login verification failed due to a backend error")
+                        st.error("שירות ההתחברות אינו זמין כרגע. נסה שוב מאוחר יותר.")
+
+        if forgot_button:
+            clean_user = clean_email(email_input)
+            if not clean_user or "@" not in clean_user:
+                st.warning("נא להזין את כתובת האימייל שלך בשדה למעלה לפני הלחיצה על 'שכחתי את הסיסמה'.")
+            else:
+                try:
+                    sent, status_msg = send_password_email(clean_user)
+                    if sent:
+                        st.success(status_msg)
+                    else:
+                        st.error(status_msg)
+                except Exception:
+                    logger.exception("Password recovery request failed")
+                    st.error("לא ניתן להשלים את בקשת שחזור הסיסמה כרגע. נסה שוב מאוחר יותר.")
+else:
+    current_user = st.session_state.logged_in_user
+    is_admin = is_user_admin(current_user)
+
+    col1, col2 = st.columns([4, 1])
+    with col1:
+        st.title(f"שלום, {current_user}")
+    with col2:
+        if st.button("התנתק"):
+            st.session_state.logged_in_user = None
+            st.session_state.app_section = "home"
+            st.session_state.messages = []
+            st.rerun()
+
+    # מסך בחירת אזור לאחר ההתחברות
+    if st.session_state.app_section == "home":
+        st.subheader("לאן תרצה להיכנס?")
+        choice_games, choice_calendar = st.columns(2)
+        with choice_games:
+            if st.button("🎮 משחקים", use_container_width=True, type="primary"):
+                st.session_state.app_section = "games"
+                st.rerun()
+        with choice_calendar:
+            if st.button("📅 יומן", use_container_width=True, type="primary"):
+                st.session_state.app_section = "calendar"
+                st.rerun()
+
+    elif st.session_state.app_section == "games":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        st.header("🎮 אזור המשחקים")
+        game_snake, game_build = st.columns(2)
+        with game_snake:
+            if st.button("🐍 משחק סנייק", use_container_width=True, type="primary"):
+                render_snake_game()
+        with game_build:
+            if st.button("🧱 עולם הבנייה", use_container_width=True, type="primary"):
+                render_build_game()
+
+    elif st.session_state.app_section == "calendar":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        if is_admin:
+            tab_schedule, tab_all_events, tab_admin = st.tabs(["📅 הלו\"ז שלי", "📋 אירועי כל המשתמשים", "⚙️ ניהול משתמשים"])
+            with tab_schedule:
+                render_schedule_chat(current_user)
+            with tab_all_events:
+                render_all_schedules_view()
+            with tab_admin:
+                render_admin_panel(current_user)
+        else:
+            render_schedule_chat(current_user)
+, '', description)
+    description = clean_text(description)
+    return description or clean_text(text)
+
+
 def add_event(user_email, text):
     target_date, target_time = parse_hebrew_datetime(text)
     if not target_time:
