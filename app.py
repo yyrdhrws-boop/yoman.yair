@@ -104,10 +104,16 @@ def delete_user(email_to_delete):
 
 def load_user_events(user_email):
     try:
+        now = datetime.now(ISRAEL_TZ)
+        db.delete_expired_schedule_events(
+            user_email,
+            now.date().isoformat(),
+            now.strftime("%H:%M:%S"),
+        )
         return db.load_user_events(user_email)
     except Exception:
-        logger.exception("Failed to load Supabase schedule for %s", user_email)
-        st.error("לא ניתן לטעון את הלו״ז כרגע. לא בוצע שינוי בנתונים.")
+        logger.exception("Failed to load or clean Supabase schedule for %s", user_email)
+        st.error("לא ניתן לטעון או לעדכן את הלו״ז כרגע. לא בוצע שינוי נוסף.")
         raise RuntimeError("Schedule unavailable")
 
 def parse_hebrew_datetime(text):
