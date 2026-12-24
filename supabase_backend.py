@@ -329,6 +329,45 @@ def create_chat_group(email, name, member_ids):
     return group_id
 
 
+def create_livekit_participant_token(email, room_name):
+    """Create a short-lived token for a signed-in app user to join one invited room."""
+    from datetime import timedelta
+    from livekit import api
+
+    try:
+        livekit_url = str(st.secrets["LIVEKIT_URL"]).strip()
+        api_key = str(st.secrets["LIVEKIT_API_KEY"]).strip()
+        api_secret = str(st.secrets["LIVEKIT_API_SECRET"]).strip()
+    except KeyError as exc:
+        raise RuntimeError("Missing LiveKit credentials in Streamlit Secrets") from exc
+
+    if not livekit_url.startswith(("wss://", "ws://")) or not api_key or not api_secret:
+        raise RuntimeError("Invalid LiveKit configuration")
+
+    rows = _data(
+        get_supabase().table("profiles")
+        .select("id,email,full_name").eq("email", email.lower()).limit(1).execute()
+    )
+    if not rows:
+        raise RuntimeError("User profile not found")
+    profile = rows[0]
+    token = (
+        api.AccessToken(api_key, api_secret)
+        .with_identity(str(profile["id"]))
+        .with_name((profile.get("full_name") or profile.get("email") or "משתמש").strip())
+        .with_ttl(timedelta(hours=2))
+        .with_grants(api.VideoGrants(
+            room_join=True,
+            room=room_name,
+            can_publish=True,
+            can_subscribe=True,
+            can_publish_data=True,
+        ))
+        .to_jwt()
+    )
+    return livekit_url, token, (profile.get("full_name") or profile.get("email") or "משתמש")
+
+
 def load_website_links(email):
     uid = user_id_for_email(email)
     if not uid:
