@@ -2,6 +2,7 @@ import re
 import smtplib
 import logging
 import time
+import uuid
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 import pandas as pd
@@ -654,6 +655,51 @@ def render_messages_chat(current_user):
     else:
         selected_user = user_by_id.get(recipient_id, {})
         st.subheader(f"👤 צ'אט עם {(selected_user.get('full_name') or selected_user.get('email') or 'משתמש')}")
+
+    # שיחות קוליות ווידאו דרך Jitsi. הקישור נשלח לצ'אט כדי ששאר המשתתפים יוכלו להצטרף.
+    if selected_chat != "public":
+        call_col, video_col = st.columns(2)
+        with call_col:
+            start_voice_call = st.button("📞 שיחה קולית", use_container_width=True)
+        with video_col:
+            start_video_call = st.button("📹 שיחת וידאו", use_container_width=True)
+
+        if start_voice_call or start_video_call:
+            room_name = "YomanYair-" + uuid.uuid4().hex
+            call_url = f"https://meet.jit.si/{room_name}"
+            call_kind = "קולית" if start_voice_call else "וידאו"
+            invitation = f"📞 הוזמנת לשיחה {call_kind}! [לחץ כאן להצטרפות לשיחה]({call_url})"
+            try:
+                db.send_chat_message(
+                    current_user,
+                    recipient_id,
+                    invitation,
+                    group_id=group_id,
+                )
+                st.session_state["active_chat_call"] = {
+                    "chat": selected_chat,
+                    "url": call_url,
+                    "kind": call_kind,
+                }
+                st.rerun()
+            except Exception:
+                logger.exception("Failed to create chat call invitation")
+                st.error("לא ניתן ליצור את הזמנת השיחה כרגע.")
+
+    active_call = st.session_state.get("active_chat_call")
+    if active_call and active_call.get("chat") == selected_chat:
+        st.markdown(f"### {'📞' if active_call.get('kind') == 'קולית' else '📹'} שיחה {active_call.get('kind')} פעילה")
+        st.markdown(f"[פתיחת השיחה בחלון חדש]({active_call['url']})")
+        st.caption("כדי לצרף את המשתתפים האחרים, הם צריכים ללחוץ על קישור ההזמנה שנשלח בצ'אט.")
+        components.html(
+            f'<iframe src="{active_call["url"]}" allow="camera; microphone; fullscreen; display-capture; autoplay" '
+            'style="width:100%;height:650px;border:0;border-radius:12px" allowfullscreen></iframe>',
+            height=665,
+            scrolling=False,
+        )
+        if st.button("✖️ סגור תצוגת שיחה", key="close_chat_call"):
+            st.session_state.pop("active_chat_call", None)
+            st.rerun()
 
     refresh_col, info_col = st.columns([1, 4])
     with refresh_col:
