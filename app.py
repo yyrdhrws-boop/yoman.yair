@@ -1678,6 +1678,19 @@ else:
     current_user = st.session_state.logged_in_user
     is_admin = is_user_admin(current_user)
 
+    # Run the global expired-event cleanup once when a manager enters the app.
+    if is_admin and st.session_state.get("admin_cleanup_done_user") != current_user:
+        st.session_state.admin_cleanup_done_user = current_user
+        try:
+            now = datetime.now(ISRAEL_TZ)
+            db.delete_expired_schedule_events_for_all(
+                now.date().isoformat(),
+                now.strftime("%H:%M:%S"),
+            )
+        except Exception:
+            logger.exception("Manager global expired-event cleanup failed")
+            st.error("ניקוי האירועים שפג תוקפם של כל המשתמשים נכשל.")
+
     col1, col2 = st.columns([4, 1])
     with col1:
         st.title(f"שלום, {current_user}")
@@ -1686,6 +1699,7 @@ else:
             st.session_state.logged_in_user = None
             st.session_state.app_section = "home"
             st.session_state.messages = []
+            st.session_state.admin_cleanup_done_user = None
             st.rerun()
 
     # מסך בחירת אזור לאחר ההתחברות
