@@ -142,6 +142,59 @@ def delete_expired_schedule_events(email, today, current_time):
     table.delete().eq("user_id", uid).eq("event_date", today).lt("event_time", current_time).execute()
 
 
+def list_chat_users(current_email):
+    """Return registered users other than the current user for private chat selection."""
+    rows = _data(
+        get_supabase().table("profiles")
+        .select("id,email,full_name")
+        .order("email")
+        .execute()
+    )
+    return [row for row in rows if row.get("email", "").lower() != current_email.lower()]
+
+
+def load_chat_messages(email, recipient_id=None, limit=200):
+    """Load public messages or the private conversation between two users."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    table = get_supabase().table("user_chat_messages")
+    query = table.select("id,sender_id,recipient_id,message,created_at")
+    if recipient_id is None:
+        query = query.is_("recipient_id", "null")
+    else:
+        query = query.or_(
+            f"and(sender_id.eq.{uid},recipient_id.eq.{recipient_id}),"
+            f"and(sender_id.eq.{recipient_id},recipient_id.eq.{uid})"
+        )
+    rows = _data(query.order("created_at", desc=True).limit(limit).execute())
+    rows.reverse()
+
+    profiles = _data(
+        get_supabase().table("profiles").select("id,email,full_name").execute()
+    )
+    profile_by_id = {row["id"]: row for row in profiles}
+    for row in rows:
+        sender = profile_by_id.get(row["sender_id"], {})
+        row["sender_email"] = sender.get("email", "")
+        row["sender_name"] = (sender.get("full_name") or "").strip() or sender.get("email", "")
+        row["created_at"] = str(row.get("created_at", ""))
+    return rows
+
+
+def send_chat_message(email, recipient_id, message):
+    """Send a message to one user, or to everyone when recipient_id is None."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    payload = {
+        "sender_id": uid,
+        "recipient_id": recipient_id,
+        "message": message.strip(),
+    }
+    get_supabase().table("user_chat_messages").insert(payload).execute()
+
+
 def load_website_links(email):
     uid = user_id_for_email(email)
     if not uid:
