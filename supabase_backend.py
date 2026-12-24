@@ -148,6 +148,12 @@ def delete_expired_schedule_events_for_all(today, current_time):
     table.delete().lt("event_date", today).execute()
     table.delete().eq("event_date", today).lt("event_time", current_time).execute()
 
+def delete_chat_messages_older_than(cutoff_iso):
+    """Delete all public and private chat messages older than the given timestamp."""
+    get_supabase().table("user_chat_messages").delete().lt("created_at", cutoff_iso).execute()
+
+
+
 
 def list_chat_users(current_email):
     """Return registered users other than the current user for private chat selection."""
