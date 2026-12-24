@@ -1651,8 +1651,12 @@ else:
             site_name = st.text_input("שם האתר", placeholder="לדוגמה: YouTube")
             site_description = st.text_input("מה זה האתר?", placeholder="לדוגמה: סרטונים ומוזיקה")
             site_url = st.text_input("כתובת האתר", placeholder="https://example.com")
-            save_link = st.form_submit_button("➕ הוסף קישור", use_container_width=True)
-        if save_link:
+            add_col, all_col = st.columns(2)
+            with add_col:
+                save_link = st.form_submit_button("➕ הוסף קישור", use_container_width=True)
+            with all_col:
+                save_link_for_all = st.form_submit_button("🌐 הוסף לכולם", use_container_width=True)
+        if save_link or save_link_for_all:
             normalized_url = clean_text(site_url)
             if not site_name.strip() or not site_description.strip() or not normalized_url:
                 st.warning("נא למלא שם אתר, תיאור וכתובת.")
@@ -1660,11 +1664,15 @@ else:
                 if not re.match(r"^https?://", normalized_url, flags=re.IGNORECASE):
                     normalized_url = "https://" + normalized_url
                 try:
-                    db.add_website_link(current_user, site_name.strip(), site_description.strip(), normalized_url)
-                    st.success("הקישור נשמר בהצלחה.")
+                    if save_link_for_all:
+                        added_count = db.add_website_link_to_all(site_name.strip(), site_description.strip(), normalized_url)
+                        st.success(f"הקישור נוסף בהצלחה ל־{added_count} משתמשים.")
+                    else:
+                        db.add_website_link(current_user, site_name.strip(), site_description.strip(), normalized_url)
+                        st.success("הקישור נשמר בהצלחה.")
                     st.rerun()
                 except Exception:
-                    logger.exception("Failed to add website link for %s", current_user)
+                    logger.exception("Failed to add website link (all=%s) for %s", save_link_for_all, current_user)
                     st.error("שמירת הקישור נכשלה. נסה שוב.")
         st.divider()
         try:
