@@ -168,6 +168,25 @@ def add_website_link(email, name, description, url):
     }).execute()
 
 
+def add_website_link_to_all(name, description, url):
+    """Add the same website link to every currently registered user."""
+    sb = get_supabase()
+    profiles = _data(sb.table("profiles").select("id").execute())
+    if not profiles:
+        raise RuntimeError("No user profiles found")
+    payload = [
+        {
+            "user_id": profile["id"],
+            "name": name.strip(),
+            "description": description.strip(),
+            "url": url.strip(),
+        }
+        for profile in profiles
+    ]
+    sb.table("user_website_links").insert(payload).execute()
+    return len(payload)
+
+
 def delete_website_link(email, link_id):
     uid = user_id_for_email(email)
     if not uid:
