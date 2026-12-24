@@ -149,8 +149,13 @@ def delete_expired_schedule_events_for_all(today, current_time):
     table.delete().eq("event_date", today).lt("event_time", current_time).execute()
 
 def delete_chat_messages_older_than(cutoff_iso):
-    """Delete all public and private chat messages older than the given timestamp."""
-    get_supabase().table("user_chat_messages").delete().lt("created_at", cutoff_iso).execute()
+    """Delete ordinary public and private chat messages older than the given timestamp."""
+    get_supabase().table("user_chat_messages").delete().eq("is_pinned", False).lt("created_at", cutoff_iso).execute()
+
+
+def delete_expired_pinned_chat_messages(cutoff_iso):
+    """Delete pinned public messages older than the given timestamp."""
+    get_supabase().table("user_chat_messages").delete().eq("is_pinned", True).lt("created_at", cutoff_iso).execute()
 
 
 
@@ -172,7 +177,7 @@ def load_chat_messages(email, recipient_id=None, limit=200):
     if not uid:
         raise RuntimeError("User profile not found")
     table = get_supabase().table("user_chat_messages")
-    query = table.select("id,sender_id,recipient_id,message,created_at")
+    query = table.select("id,sender_id,recipient_id,message,created_at,is_pinned").eq("is_pinned", False)
     if recipient_id is None:
         query = query.is_("recipient_id", "null")
     else:
@@ -195,8 +200,51 @@ def load_chat_messages(email, recipient_id=None, limit=200):
     return rows
 
 
+def load_pinned_public_message():
+    """Return the current pinned public message, if one exists."""
+    rows = _data(
+        get_supabase().table("user_chat_messages")
+        .select("id,sender_id,message,created_at")
+        .is_("recipient_id", "null")
+        .eq("is_pinned", True)
+        .order("created_at", desc=True)
+        .limit(1)
+        .execute()
+    )
+    if not rows:
+        return None
+    row = rows[0]
+    profiles = _data(
+        get_supabase().table("profiles")
+        .select("id,email,full_name")
+        .eq("id", row["sender_id"])
+        .limit(1)
+        .execute()
+    )
+    sender = profiles[0] if profiles else {}
+    row["sender_email"] = sender.get("email", "")
+    row["sender_name"] = (sender.get("full_name") or "").strip() or sender.get("email", "")
+    row["created_at"] = str(row.get("created_at", ""))
+    return row
+
+
+def send_pinned_public_message(email, message):
+    """Replace the current pinned public message with a new one."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    table = get_supabase().table("user_chat_messages")
+    table.delete().is_("recipient_id", "null").eq("is_pinned", True).execute()
+    table.insert({
+        "sender_id": uid,
+        "recipient_id": None,
+        "message": message.strip(),
+        "is_pinned": True,
+    }).execute()
+
+
 def send_chat_message(email, recipient_id, message):
-    """Send a message to one user, or to everyone when recipient_id is None."""
+    """Send a regular message to one user, or to everyone when recipient_id is None."""
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
@@ -204,6 +252,7 @@ def send_chat_message(email, recipient_id, message):
         "sender_id": uid,
         "recipient_id": recipient_id,
         "message": message.strip(),
+        "is_pinned": False,
     }
     get_supabase().table("user_chat_messages").insert(payload).execute()
 
