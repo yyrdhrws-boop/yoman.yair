@@ -586,6 +586,70 @@ def render_build_game():
     """
     components.html(game_html, height=650, scrolling=False)
 
+def render_messages_chat(current_user):
+    st.header("💬 צ'אט")
+    st.caption("בחר צ'אט פרטי עם משתמש או היכנס לצ'אט הציבורי של כולם.")
+
+    try:
+        users = db.list_chat_users(current_user)
+    except Exception:
+        logger.exception("Failed to load chat users")
+        st.error("לא ניתן לטעון את רשימת המשתמשים כרגע.")
+        return
+
+    user_by_id = {user["id"]: user for user in users}
+    chat_options = {"🌐 ציבורי – כולם": "public"}
+    for user in users:
+        label = (user.get("full_name") or "").strip() or user["email"]
+        chat_options[f"👤 {label}"] = user["id"]
+
+    selected_label = st.selectbox(
+        "לאיזה צ'אט להיכנס?",
+        list(chat_options.keys()),
+        key="messages_chat_selection",
+    )
+    selected_chat = chat_options[selected_label]
+    st.subheader("🌐 צ'אט ציבורי – כולם" if selected_chat == "public" else f"👤 צ'אט עם {(user_by_id[selected_chat].get('full_name') or user_by_id[selected_chat]['email'])}")
+
+    refresh_col, info_col = st.columns([1, 4])
+    with refresh_col:
+        if st.button("🔄 רענן הודעות", use_container_width=True):
+            st.rerun()
+    with info_col:
+        st.caption("ההודעות נשמרות וניתן לחזור אליהן בהמשך.")
+
+    try:
+        chat_messages = db.load_chat_messages(current_user, selected_chat)
+        for message in chat_messages:
+            sender = message.get("sender_email", "")
+            sender_name = message.get("sender_name") or sender
+            role = "user" if sender.lower() == current_user.lower() else "assistant"
+            with st.chat_message(role):
+                if selected_chat == "public":
+                    st.caption(sender_name)
+                st.markdown(message["message"])
+                st.caption(message["created_at"].replace("T", " ")[:16])
+    except Exception:
+        logger.exception("Failed to load chat messages")
+        st.error("לא ניתן לטעון את ההודעות כרגע.")
+        chat_messages = []
+
+    with st.form("send_message_form", clear_on_submit=True):
+        message_text = st.text_input("כתוב הודעה", placeholder="ההודעה שלך...")
+        send_message = st.form_submit_button("שלח 💬", use_container_width=True)
+    if send_message:
+        if not message_text.strip():
+            st.warning("נא לכתוב הודעה לפני השליחה.")
+        else:
+            try:
+                recipient_id = None if selected_chat == "public" else selected_chat
+                db.send_chat_message(current_user, recipient_id, message_text.strip())
+                st.rerun()
+            except Exception:
+                logger.exception("Failed to send chat message")
+                st.error("שליחת ההודעה נכשלה. נסה שוב.")
+
+
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
     for msg in st.session_state.messages:
@@ -1627,7 +1691,7 @@ else:
     # מסך בחירת אזור לאחר ההתחברות
     if st.session_state.app_section == "home":
         st.subheader("לאן תרצה להיכנס?")
-        choice_games, choice_calendar, choice_links = st.columns(3)
+        choice_games, choice_calendar, choice_links, choice_chat = st.columns(4)
         with choice_games:
             if st.button("🎮 משחקים", use_container_width=True, type="primary"):
                 st.session_state.app_section = "games"
@@ -1640,6 +1704,16 @@ else:
             if st.button("🔗 קישורים לאתרים", use_container_width=True, type="primary"):
                 st.session_state.app_section = "website_links"
                 st.rerun()
+        with choice_chat:
+            if st.button("💬 צ'אט", use_container_width=True, type="primary"):
+                st.session_state.app_section = "chat"
+                st.rerun()
+
+    elif st.session_state.app_section == "chat":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        render_messages_chat(current_user)
 
     elif st.session_state.app_section == "website_links":
         if st.button("⬅️ חזרה לבחירה"):
