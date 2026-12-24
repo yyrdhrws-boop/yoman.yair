@@ -918,6 +918,26 @@ def render_messages_chat(current_user):
 
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
+
+    # Keep the calendar prompt pinned to the viewport while the conversation scrolls.
+    st.markdown("""
+        <style>
+        div[data-testid="stChatInput"] {
+            position: fixed !important;
+            bottom: 0.75rem !important;
+            left: 50% !important;
+            transform: translateX(-50%) !important;
+            width: min(48rem, calc(100vw - 2rem)) !important;
+            z-index: 1000 !important;
+            background: var(--background-color) !important;
+            padding: 0.45rem !important;
+            border-radius: 1rem !important;
+        }
+        section.main .block-container {
+            padding-bottom: 6rem !important;
+        }
+        </style>
+    """, unsafe_allow_html=True)
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
