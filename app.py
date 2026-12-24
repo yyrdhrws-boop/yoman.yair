@@ -919,31 +919,43 @@ def render_messages_chat(current_user):
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
 
-    # Keep the calendar prompt pinned to the viewport while the conversation scrolls.
+    # A keyed Streamlit container is fixed to the viewport, including inside tabs.
     st.markdown("""
         <style>
-        div[data-testid="stChatInput"] {
+        .st-key-calendar_prompt {
             position: fixed !important;
-            bottom: 0.75rem !important;
             left: 50% !important;
+            bottom: 0.75rem !important;
             transform: translateX(-50%) !important;
             width: min(48rem, calc(100vw - 2rem)) !important;
-            z-index: 1000 !important;
-            background: var(--background-color) !important;
-            padding: 0.45rem !important;
-            border-radius: 1rem !important;
+            z-index: 99999 !important;
+            background: var(--background-color, white) !important;
+            padding: 0.55rem 0.7rem !important;
+            border: 1px solid var(--secondary-background-color, #ddd) !important;
+            border-radius: 0.8rem !important;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.12) !important;
+        }
+        .st-key-calendar_prompt [data-testid="stForm"] {
+            border: 0 !important;
+            padding: 0 !important;
         }
         section.main .block-container {
-            padding-bottom: 6rem !important;
+            padding-bottom: 7rem !important;
         }
         </style>
     """, unsafe_allow_html=True)
+
     for msg in st.session_state.messages:
         with st.chat_message(msg["role"]):
             st.markdown(msg["content"])
 
     placeholder = "כתוב כאן (למשל: 'מה יש לכולם מחר?', 'מה יש ל-user@gmail.com היום?' או 'בשלישי ב-16:00 רופא')..." if is_admin else "כתוב כאן (למשל: 'מה יש לי מחר?' או 'בשלישי ב-16:00 רופא')..."
-    if prompt := st.chat_input(placeholder):
+    with st.container(key="calendar_prompt"):
+        with st.form("calendar_chat_prompt_form", clear_on_submit=True):
+            prompt = st.text_input("כתוב הודעה", placeholder=placeholder, label_visibility="collapsed")
+            submitted = st.form_submit_button("שלח ➤", use_container_width=True)
+
+    if submitted and prompt:
         clean_prompt = clean_text(prompt)
         st.session_state.messages.append({"role": "user", "content": clean_prompt})
         with st.chat_message("user"):
