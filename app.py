@@ -588,20 +588,55 @@ def render_build_game():
 
 def render_messages_chat(current_user):
     st.header("💬 צ'אט")
-    st.caption("בחר צ'אט פרטי עם משתמש או היכנס לצ'אט הציבורי של כולם.")
+    st.caption("בחר צ'אט ציבורי, פרטי או קבוצה. בקבוצה כל החברים יכולים להתכתב יחד.")
 
     try:
         users = db.list_chat_users(current_user)
+        groups = db.list_user_chat_groups(current_user)
     except Exception:
-        logger.exception("Failed to load chat users")
-        st.error("לא ניתן לטעון את רשימת המשתמשים כרגע.")
+        logger.exception("Failed to load chat users or groups")
+        st.error("לא ניתן לטעון את רשימת המשתמשים או הקבוצות כרגע.")
         return
 
     user_by_id = {user["id"]: user for user in users}
     chat_options = {"🌐 ציבורי – כולם": "public"}
     for user in users:
         label = (user.get("full_name") or "").strip() or user["email"]
-        chat_options[f"👤 {label}"] = user["id"]
+        chat_options[f"👤 {label}"] = f"user:{user['id']}"
+    for group in groups:
+        chat_options[f"👥 {group['name']}"] = f"group:{group['id']}"
+
+    if st.button("➕ יצירת קבוצה", use_container_width=False):
+        st.session_state["show_create_chat_group"] = not st.session_state.get("show_create_chat_group", False)
+
+    if st.session_state.get("show_create_chat_group", False):
+        with st.form("create_chat_group_form", clear_on_submit=True):
+            st.markdown("**קבוצה חדשה**")
+            group_name = st.text_input("שם הקבוצה", placeholder="למשל: המשפחה")
+            member_options = [user["id"] for user in users]
+            selected_members = st.multiselect(
+                "הוסף אנשים לקבוצה",
+                options=member_options,
+                format_func=lambda user_id: (
+                    (user_by_id[user_id].get("full_name") or "").strip()
+                    or user_by_id[user_id]["email"]
+                ),
+            )
+            create_group = st.form_submit_button("צור קבוצה")
+        if create_group:
+            if not group_name.strip():
+                st.warning("צריך לתת שם לקבוצה.")
+            elif not selected_members:
+                st.warning("צריך לבחור לפחות אדם אחד לקבוצה.")
+            else:
+                try:
+                    db.create_chat_group(current_user, group_name, selected_members)
+                    st.session_state["show_create_chat_group"] = False
+                    st.success("הקבוצה נוצרה בהצלחה!")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to create chat group")
+                    st.error("יצירת הקבוצה נכשלה. נסה שוב.")
 
     selected_label = st.selectbox(
         "לאיזה צ'אט להיכנס?",
@@ -609,7 +644,16 @@ def render_messages_chat(current_user):
         key="messages_chat_selection",
     )
     selected_chat = chat_options[selected_label]
-    st.subheader("🌐 צ'אט ציבורי – כולם" if selected_chat == "public" else f"👤 צ'אט עם {(user_by_id[selected_chat].get('full_name') or user_by_id[selected_chat]['email'])}")
+    group_id = int(selected_chat.split(":", 1)[1]) if selected_chat.startswith("group:") else None
+    recipient_id = selected_chat.split(":", 1)[1] if selected_chat.startswith("user:") else None
+
+    if selected_chat == "public":
+        st.subheader("🌐 צ'אט ציבורי – כולם")
+    elif group_id is not None:
+        st.subheader(f"👥 {next((g['name'] for g in groups if int(g['id']) == group_id), 'קבוצה')}")
+    else:
+        selected_user = user_by_id.get(recipient_id, {})
+        st.subheader(f"👤 צ'אט עם {(selected_user.get('full_name') or selected_user.get('email') or 'משתמש')}")
 
     refresh_col, info_col = st.columns([1, 4])
     with refresh_col:
@@ -619,7 +663,6 @@ def render_messages_chat(current_user):
         st.caption("ההודעות נשמרות וניתן לחזור אליהן בהמשך.")
 
     try:
-        recipient_id = None if selected_chat == "public" else selected_chat
         if selected_chat == "public":
             pinned_message = db.load_pinned_public_message()
             if pinned_message:
@@ -631,11 +674,10 @@ def render_messages_chat(current_user):
                     st.caption(pinned_message["created_at"].replace("T", " ")[:16])
                 st.divider()
 
-        chat_messages = db.load_chat_messages(current_user, recipient_id)
+        chat_messages = db.load_chat_messages(current_user, recipient_id, group_id=group_id)
         for message in chat_messages:
             sender = message.get("sender_email", "")
             sender_name = (message.get("sender_name") or sender or "משתמש").strip()
-            # הצגת שם השולח במפורש: Streamlit לא מציג תמיד את name של chat_message.
             st.markdown(f"**👤 {sender_name}**")
             with st.chat_message("user", avatar="👤"):
                 st.markdown(message["message"])
@@ -643,17 +685,17 @@ def render_messages_chat(current_user):
     except Exception:
         logger.exception("Failed to load chat messages")
         st.error("לא ניתן לטעון את ההודעות כרגע.")
-        chat_messages = []
 
     with st.form("send_message_form", clear_on_submit=True):
         message_text = st.text_input("כתוב הודעה", placeholder="ההודעה שלך...")
-        send_col, pinned_col = st.columns(2) if selected_chat == "public" else (st.container(), None)
-        with send_col:
-            send_message = st.form_submit_button("שלח 💬", use_container_width=True)
         if selected_chat == "public":
+            send_col, pinned_col = st.columns(2)
+            with send_col:
+                send_message = st.form_submit_button("שלח 💬", use_container_width=True)
             with pinned_col:
                 send_pinned_message = st.form_submit_button("📌 הודעה קבועה", use_container_width=True)
         else:
+            send_message = st.form_submit_button("שלח 💬", use_container_width=True)
             send_pinned_message = False
 
     if send_message or send_pinned_message:
@@ -664,13 +706,16 @@ def render_messages_chat(current_user):
                 if send_pinned_message:
                     db.send_pinned_public_message(current_user, message_text.strip())
                 else:
-                    recipient_id = None if selected_chat == "public" else selected_chat
-                    db.send_chat_message(current_user, recipient_id, message_text.strip())
+                    db.send_chat_message(
+                        current_user,
+                        recipient_id,
+                        message_text.strip(),
+                        group_id=group_id,
+                    )
                 st.rerun()
             except Exception:
                 logger.exception("Failed to send chat message")
                 st.error("שליחת ההודעה נכשלה. נסה שוב.")
-
 
 def render_schedule_chat(current_user):
     is_admin = is_user_admin(current_user)
