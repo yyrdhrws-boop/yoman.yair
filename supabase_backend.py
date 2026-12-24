@@ -142,6 +142,41 @@ def delete_expired_schedule_events(email, today, current_time):
     table.delete().eq("user_id", uid).eq("event_date", today).lt("event_time", current_time).execute()
 
 
+def load_website_links(email):
+    uid = user_id_for_email(email)
+    if not uid:
+        return []
+    rows = _data(
+        get_supabase().table("user_website_links")
+        .select("id,name,description,url")
+        .eq("user_id", uid)
+        .order("name")
+        .execute()
+    )
+    return rows
+
+
+def add_website_link(email, name, description, url):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("user_website_links").insert({
+        "user_id": uid,
+        "name": name.strip(),
+        "description": description.strip(),
+        "url": url.strip(),
+    }).execute()
+
+
+def delete_website_link(email, link_id):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("user_website_links").delete().eq(
+        "id", int(link_id)
+    ).eq("user_id", uid).execute()
+
+
 def load_user_events(email):
     uid = user_id_for_email(email)
     if not uid:
