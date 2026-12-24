@@ -666,8 +666,10 @@ def render_messages_chat(current_user):
 
         if start_voice_call or start_video_call:
             room_name = "YomanYair-" + uuid.uuid4().hex
-            call_url = f"https://meet.jit.si/{room_name}"
             call_kind = "קולית" if start_voice_call else "וידאו"
+            call_url = f"https://meet.jit.si/{room_name}"
+            if start_voice_call:
+                call_url += "#config.startWithVideoMuted=true"
             invitation = f"📞 הוזמנת לשיחה {call_kind}! [לחץ כאן להצטרפות לשיחה]({call_url})"
             try:
                 db.send_chat_message(
