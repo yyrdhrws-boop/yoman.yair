@@ -1,4 +1,5 @@
 import re
+import json
 import smtplib
 import logging
 import time
@@ -587,6 +588,148 @@ def render_build_game():
     """
     components.html(game_html, height=650, scrolling=False)
 
+def render_livekit_call(room_name, call_kind, current_user):
+    """Render an authenticated LiveKit room inside the chat."""
+    try:
+        livekit_url, access_token, display_name = db.create_livekit_participant_token(
+            current_user, room_name
+        )
+    except Exception:
+        logger.exception("Could not create LiveKit participant token")
+        st.error("לא ניתן להתחבר לשיחה כרגע. בדוק את הגדרות LiveKit ב־Streamlit Secrets.")
+        return
+
+    voice_only = call_kind == "voice"
+    page = f"""
+    <!doctype html>
+    <html>
+    <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1">
+      <script src="https://cdn.jsdelivr.net/npm/livekit-client/dist/livekit-client.umd.min.js"></script>
+      <style>
+        body {{ margin:0; font-family:Arial,sans-serif; color:#17202a; }}
+        .shell {{ border:1px solid #d7dce2; border-radius:14px; padding:12px; }}
+        .videos {{ display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }}
+        video {{ width:100%; max-height:340px; background:#101820; border-radius:10px; object-fit:contain; }}
+        .controls {{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-top:12px; }}
+        button {{ border:0; border-radius:9px; padding:10px 14px; cursor:pointer; background:#e8eef2; font-size:14px; }}
+        button.primary {{ background:#1769aa; color:white; }}
+        button.danger {{ background:#c62828; color:white; }}
+        #status {{ text-align:center; margin:8px 0 12px; }}
+        #remote audio {{ display:none; }}
+      </style>
+    </head>
+    <body>
+      <div class="shell">
+        <div id="status">מוכן להצטרפות לשיחה</div>
+        <div class="videos">
+          <div id="local"><div><b>את/ה</b></div></div>
+          <div id="remote"><div><b>משתתפים</b></div></div>
+        </div>
+        <div class="controls">
+          <button id="join" class="primary">הצטרף לשיחה</button>
+          <button id="mic" disabled>🎙️ השתק מיקרופון</button>
+          <button id="camera" disabled>{'📷 הפעל מצלמה' if voice_only else '📷 כבה מצלמה'}</button>
+          <button id="leave" class="danger" disabled>סיים שיחה</button>
+        </div>
+      </div>
+      <script>
+      (() => {{
+        const url = {json.dumps(livekit_url)};
+        const token = {json.dumps(access_token)};
+        const voiceOnly = {str(voice_only).lower()};
+        const statusEl = document.getElementById('status');
+        const joinBtn = document.getElementById('join');
+        const micBtn = document.getElementById('mic');
+        const cameraBtn = document.getElementById('camera');
+        const leaveBtn = document.getElementById('leave');
+        const localEl = document.getElementById('local');
+        const remoteEl = document.getElementById('remote');
+        let room = null, micOn = true, cameraOn = !voiceOnly;
+        function status(text) {{ statusEl.textContent = text; }}
+        function addTrack(track, participant, local=false) {{
+          const element = track.attach();
+          if (track.kind === 'video') {{
+            element.style.width = '100%';
+            element.style.maxHeight = '340px';
+            element.style.borderRadius = '10px';
+            element.autoplay = true;
+            element.playsInline = true;
+            if (local) element.muted = true;
+          }}
+          (local ? localEl : remoteEl).appendChild(element);
+        }}
+        async function join() {{
+          if (!window.LivekitClient) {{
+            status('טעינת רכיב השיחות נכשלה. רענן את העמוד ונסה שוב.');
+            return;
+          }}
+          joinBtn.disabled = true;
+          status('מתחבר לשיחה...');
+          try {{
+            room = new LivekitClient.Room();
+            room.on(LivekitClient.RoomEvent.TrackSubscribed, (track, publication, participant) => {{
+              addTrack(track, participant, false);
+            }});
+            room.on(LivekitClient.RoomEvent.TrackUnsubscribed, (track) => {{
+              track.detach().forEach(el => el.remove());
+            }});
+            room.on(LivekitClient.RoomEvent.ParticipantConnected, p => status('הצטרף/ה: ' + (p.name || 'משתתף')));
+            room.on(LivekitClient.RoomEvent.ParticipantDisconnected, () => status('משתתף יצא מהשיחה'));
+            room.on(LivekitClient.RoomEvent.Disconnected, () => status('השיחה הסתיימה'));
+            await room.connect(url, token);
+            await room.localParticipant.setMicrophoneEnabled(true);
+            if (!voiceOnly) {{
+              await room.localParticipant.setCameraEnabled(true);
+              for (const pub of room.localParticipant.videoTrackPublications.values()) {{
+                if (pub.track) addTrack(pub.track, room.localParticipant, true);
+              }}
+            }}
+            micOn = true; cameraOn = !voiceOnly;
+            micBtn.disabled = false; cameraBtn.disabled = false; leaveBtn.disabled = false;
+            micBtn.textContent = '🎙️ השתק מיקרופון';
+            cameraBtn.textContent = cameraOn ? '📷 כבה מצלמה' : '📷 הפעל מצלמה';
+            status('מחובר לשיחה');
+          }} catch (err) {{
+            console.error(err);
+            status('ההתחברות נכשלה. בדוק הרשאות מיקרופון/מצלמה וחיבור לאינטרנט.');
+            joinBtn.disabled = false;
+            if (room) {{ try {{ await room.disconnect(); }} catch (_) {{}} room = null; }}
+          }}
+        }}
+        joinBtn.addEventListener('click', join);
+        micBtn.addEventListener('click', async () => {{
+          if (!room) return;
+          micOn = !micOn;
+          await room.localParticipant.setMicrophoneEnabled(micOn);
+          micBtn.textContent = micOn ? '🎙️ השתק מיקרופון' : '🔇 הפעל מיקרופון';
+        }});
+        cameraBtn.addEventListener('click', async () => {{
+          if (!room) return;
+          cameraOn = !cameraOn;
+          await room.localParticipant.setCameraEnabled(cameraOn);
+          cameraBtn.textContent = cameraOn ? '📷 כבה מצלמה' : '📷 הפעל מצלמה';
+          if (!cameraOn) localEl.querySelectorAll('video').forEach(el => el.remove());
+          else for (const pub of room.localParticipant.videoTrackPublications.values()) {{
+            if (pub.track) addTrack(pub.track, room.localParticipant, true);
+          }}
+        }});
+        leaveBtn.addEventListener('click', async () => {{
+          if (room) await room.disconnect();
+          room = null;
+          joinBtn.disabled = false; micBtn.disabled = true; cameraBtn.disabled = true; leaveBtn.disabled = true;
+          localEl.querySelectorAll('video').forEach(el => el.remove());
+          remoteEl.querySelectorAll('*').forEach(el => el.remove());
+          status('יצאת מהשיחה');
+        }});
+      }})();
+      </script>
+    </body>
+    </html>
+    """
+    components.html(page, height=560, scrolling=False)
+
+
 def render_messages_chat(current_user):
     st.header("💬 צ'אט")
     st.caption("בחר צ'אט ציבורי, פרטי או קבוצה. בקבוצה כל החברים יכולים להתכתב יחד.")
@@ -656,7 +799,7 @@ def render_messages_chat(current_user):
         selected_user = user_by_id.get(recipient_id, {})
         st.subheader(f"👤 צ'אט עם {(selected_user.get('full_name') or selected_user.get('email') or 'משתמש')}")
 
-    # שיחות קוליות ווידאו דרך Jitsi. הקישור נשלח לצ'אט כדי ששאר המשתתפים יוכלו להצטרף.
+    # שיחות קוליות ווידאו דרך LiveKit.
     if selected_chat != "public":
         call_col, video_col = st.columns(2)
         with call_col:
@@ -665,12 +808,9 @@ def render_messages_chat(current_user):
             start_video_call = st.button("📹 שיחת וידאו", use_container_width=True)
 
         if start_voice_call or start_video_call:
-            room_name = "YomanYair-" + uuid.uuid4().hex
-            call_kind = "קולית" if start_voice_call else "וידאו"
-            call_url = f"https://meet.jit.si/{room_name}"
-            if start_voice_call:
-                call_url += "#config.startWithVideoMuted=true"
-            invitation = f"📞 הוזמנת לשיחה {call_kind}! [לחץ כאן להצטרפות לשיחה]({call_url})"
+            room_name = "yoman-yair-" + uuid.uuid4().hex
+            call_kind = "voice" if start_voice_call else "video"
+            invitation = f"LIVEKIT_CALL|{room_name}|{call_kind}"
             try:
                 db.send_chat_message(
                     current_user,
@@ -680,25 +820,19 @@ def render_messages_chat(current_user):
                 )
                 st.session_state["active_chat_call"] = {
                     "chat": selected_chat,
-                    "url": call_url,
+                    "room": room_name,
                     "kind": call_kind,
                 }
                 st.rerun()
             except Exception:
-                logger.exception("Failed to create chat call invitation")
+                logger.exception("Failed to create LiveKit call invitation")
                 st.error("לא ניתן ליצור את הזמנת השיחה כרגע.")
 
     active_call = st.session_state.get("active_chat_call")
     if active_call and active_call.get("chat") == selected_chat:
-        st.markdown(f"### {'📞' if active_call.get('kind') == 'קולית' else '📹'} שיחה {active_call.get('kind')} פעילה")
-        st.markdown(f"[פתיחת השיחה בחלון חדש]({active_call['url']})")
-        st.caption("כדי לצרף את המשתתפים האחרים, הם צריכים ללחוץ על קישור ההזמנה שנשלח בצ'אט.")
-        components.html(
-            f'<iframe src="{active_call["url"]}" allow="camera; microphone; fullscreen; display-capture; autoplay" '
-            'style="width:100%;height:650px;border:0;border-radius:12px" allowfullscreen></iframe>',
-            height=665,
-            scrolling=False,
-        )
+        call_title = "קולית" if active_call.get("kind") == "voice" else "וידאו"
+        st.markdown(f"### {'📞' if active_call.get('kind') == 'voice' else '📹'} שיחה {call_title}")
+        render_livekit_call(active_call["room"], active_call["kind"], current_user)
         if st.button("✖️ סגור תצוגת שיחה", key="close_chat_call"):
             st.session_state.pop("active_chat_call", None)
             st.rerun()
@@ -728,7 +862,24 @@ def render_messages_chat(current_user):
             sender_name = (message.get("sender_name") or sender or "משתמש").strip()
             st.markdown(f"**👤 {sender_name}**")
             with st.chat_message("user", avatar="👤"):
-                st.markdown(message["message"])
+                body = str(message["message"])
+                if body.startswith("LIVEKIT_CALL|"):
+                    parts = body.split("|", 2)
+                    if len(parts) == 3 and parts[2] in {"voice", "video"}:
+                        room_name, call_kind = parts[1], parts[2]
+                        label = "שיחה קולית" if call_kind == "voice" else "שיחת וידאו"
+                        st.markdown(f"📞 **הוזמנת ל{label}!**")
+                        if st.button("הצטרף לשיחה", key=f"join_livekit_{message['id']}"):
+                            st.session_state["active_chat_call"] = {
+                                "chat": selected_chat,
+                                "room": room_name,
+                                "kind": call_kind,
+                            }
+                            st.rerun()
+                    else:
+                        st.markdown("הזמנת שיחה לא תקינה.")
+                else:
+                    st.markdown(body)
                 st.caption(message["created_at"].replace("T", " ")[:16])
     except Exception:
         logger.exception("Failed to load chat messages")
