@@ -1627,7 +1627,7 @@ else:
     # מסך בחירת אזור לאחר ההתחברות
     if st.session_state.app_section == "home":
         st.subheader("לאן תרצה להיכנס?")
-        choice_games, choice_calendar = st.columns(2)
+        choice_games, choice_calendar, choice_links = st.columns(3)
         with choice_games:
             if st.button("🎮 משחקים", use_container_width=True, type="primary"):
                 st.session_state.app_section = "games"
@@ -1636,6 +1636,61 @@ else:
             if st.button("📅 יומן", use_container_width=True, type="primary"):
                 st.session_state.app_section = "calendar"
                 st.rerun()
+        with choice_links:
+            if st.button("🔗 קישורים לאתרים", use_container_width=True, type="primary"):
+                st.session_state.app_section = "website_links"
+                st.rerun()
+
+    elif st.session_state.app_section == "website_links":
+        if st.button("⬅️ חזרה לבחירה"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        st.header("🔗 הקישורים שלי לאתרים")
+        st.caption("הקישורים נשמרים בנפרד לכל משתמש.")
+        with st.form("add_website_link_form", clear_on_submit=True):
+            site_name = st.text_input("שם האתר", placeholder="לדוגמה: YouTube")
+            site_description = st.text_input("מה זה האתר?", placeholder="לדוגמה: סרטונים ומוזיקה")
+            site_url = st.text_input("כתובת האתר", placeholder="https://example.com")
+            save_link = st.form_submit_button("➕ הוסף קישור", use_container_width=True)
+        if save_link:
+            normalized_url = clean_text(site_url)
+            if not site_name.strip() or not site_description.strip() or not normalized_url:
+                st.warning("נא למלא שם אתר, תיאור וכתובת.")
+            else:
+                if not re.match(r"^https?://", normalized_url, flags=re.IGNORECASE):
+                    normalized_url = "https://" + normalized_url
+                try:
+                    db.add_website_link(current_user, site_name.strip(), site_description.strip(), normalized_url)
+                    st.success("הקישור נשמר בהצלחה.")
+                    st.rerun()
+                except Exception:
+                    logger.exception("Failed to add website link for %s", current_user)
+                    st.error("שמירת הקישור נכשלה. נסה שוב.")
+        st.divider()
+        try:
+            website_links = db.load_website_links(current_user)
+            if not website_links:
+                st.info("עדיין לא הוספת קישורים.")
+            else:
+                for link in website_links:
+                    link_col, delete_col = st.columns([5, 1])
+                    with link_col:
+                        st.markdown(f"**{link['name']}**")
+                        st.write(link["description"])
+                        st.markdown(f"[פתיחת האתר]({link['url']})")
+                    with delete_col:
+                        if st.button("🗑️ מחק", key=f"delete_website_link_{link['id']}"):
+                            try:
+                                db.delete_website_link(current_user, link["id"])
+                                st.success("הקישור נמחק.")
+                                st.rerun()
+                            except Exception:
+                                logger.exception("Failed to delete website link %s", link["id"])
+                                st.error("מחיקת הקישור נכשלה.")
+                    st.divider()
+        except Exception:
+            logger.exception("Failed to load website links for %s", current_user)
+            st.error("לא ניתן לטעון את הקישורים כרגע.")
 
     elif st.session_state.app_section == "games":
         if st.button("⬅️ חזרה לבחירה"):
