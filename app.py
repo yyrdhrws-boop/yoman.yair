@@ -624,7 +624,9 @@ def render_messages_chat(current_user):
         for message in chat_messages:
             sender = message.get("sender_email", "")
             sender_name = (message.get("sender_name") or sender or "משתמש").strip()
-            with st.chat_message(sender_name, avatar="👤"):
+            # הצגת שם השולח במפורש: Streamlit לא מציג תמיד את name של chat_message.
+            st.markdown(f"**👤 {sender_name}**")
+            with st.chat_message("user", avatar="👤"):
                 st.markdown(message["message"])
                 st.caption(message["created_at"].replace("T", " ")[:16])
     except Exception:
