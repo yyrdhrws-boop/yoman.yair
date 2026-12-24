@@ -142,6 +142,13 @@ def delete_expired_schedule_events(email, today, current_time):
     table.delete().eq("user_id", uid).eq("event_date", today).lt("event_time", current_time).execute()
 
 
+def delete_expired_schedule_events_for_all(today, current_time):
+    """Delete expired one-time events for every user; recurring events are untouched."""
+    table = get_supabase().table("user_schedule_events")
+    table.delete().lt("event_date", today).execute()
+    table.delete().eq("event_date", today).lt("event_time", current_time).execute()
+
+
 def list_chat_users(current_email):
     """Return registered users other than the current user for private chat selection."""
     rows = _data(
