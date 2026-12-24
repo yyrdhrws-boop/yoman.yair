@@ -619,7 +619,8 @@ def render_messages_chat(current_user):
         st.caption("ההודעות נשמרות וניתן לחזור אליהן בהמשך.")
 
     try:
-        chat_messages = db.load_chat_messages(current_user, selected_chat)
+        recipient_id = None if selected_chat == "public" else selected_chat
+        chat_messages = db.load_chat_messages(current_user, recipient_id)
         for message in chat_messages:
             sender = message.get("sender_email", "")
             sender_name = message.get("sender_name") or sender
