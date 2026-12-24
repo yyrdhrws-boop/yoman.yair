@@ -620,6 +620,17 @@ def render_messages_chat(current_user):
 
     try:
         recipient_id = None if selected_chat == "public" else selected_chat
+        if selected_chat == "public":
+            pinned_message = db.load_pinned_public_message()
+            if pinned_message:
+                st.markdown("### 📌 הודעה קבועה")
+                pinned_sender = (pinned_message.get("sender_name") or pinned_message.get("sender_email") or "משתמש").strip()
+                with st.container(border=True):
+                    st.markdown(f"**📌 {pinned_sender}**")
+                    st.markdown(pinned_message["message"])
+                    st.caption(pinned_message["created_at"].replace("T", " ")[:16])
+                st.divider()
+
         chat_messages = db.load_chat_messages(current_user, recipient_id)
         for message in chat_messages:
             sender = message.get("sender_email", "")
@@ -636,14 +647,25 @@ def render_messages_chat(current_user):
 
     with st.form("send_message_form", clear_on_submit=True):
         message_text = st.text_input("כתוב הודעה", placeholder="ההודעה שלך...")
-        send_message = st.form_submit_button("שלח 💬", use_container_width=True)
-    if send_message:
+        send_col, pinned_col = st.columns(2) if selected_chat == "public" else (st.container(), None)
+        with send_col:
+            send_message = st.form_submit_button("שלח 💬", use_container_width=True)
+        if selected_chat == "public":
+            with pinned_col:
+                send_pinned_message = st.form_submit_button("📌 הודעה קבועה", use_container_width=True)
+        else:
+            send_pinned_message = False
+
+    if send_message or send_pinned_message:
         if not message_text.strip():
             st.warning("נא לכתוב הודעה לפני השליחה.")
         else:
             try:
-                recipient_id = None if selected_chat == "public" else selected_chat
-                db.send_chat_message(current_user, recipient_id, message_text.strip())
+                if send_pinned_message:
+                    db.send_pinned_public_message(current_user, message_text.strip())
+                else:
+                    recipient_id = None if selected_chat == "public" else selected_chat
+                    db.send_chat_message(current_user, recipient_id, message_text.strip())
                 st.rerun()
             except Exception:
                 logger.exception("Failed to send chat message")
@@ -1689,6 +1711,8 @@ else:
             )
             chat_cutoff = (now - timedelta(days=1)).astimezone(ZoneInfo("UTC")).isoformat()
             db.delete_chat_messages_older_than(chat_cutoff)
+            pinned_cutoff = (now - timedelta(days=30)).astimezone(ZoneInfo("UTC")).isoformat()
+            db.delete_expired_pinned_chat_messages(pinned_cutoff)
         except Exception:
             logger.exception("Manager global expired data cleanup failed")
             st.error("ניקוי האירועים או הודעות הצ'אט הישנות נכשל.")
