@@ -2,3 +2,4 @@ streamlit
 pandas
 gspread
 supabase
+livekit-api>=1.0.0,<3
