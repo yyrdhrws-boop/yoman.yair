@@ -1687,9 +1687,11 @@ else:
                 now.date().isoformat(),
                 now.strftime("%H:%M:%S"),
             )
+            chat_cutoff = (now - timedelta(days=1)).astimezone(ZoneInfo("UTC")).isoformat()
+            db.delete_chat_messages_older_than(chat_cutoff)
         except Exception:
-            logger.exception("Manager global expired-event cleanup failed")
-            st.error("ניקוי האירועים שפג תוקפם של כל המשתמשים נכשל.")
+            logger.exception("Manager global expired data cleanup failed")
+            st.error("ניקוי האירועים או הודעות הצ'אט הישנות נכשל.")
 
     col1, col2 = st.columns([4, 1])
     with col1:
