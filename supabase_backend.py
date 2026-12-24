@@ -181,7 +181,7 @@ def load_chat_messages(email, recipient_id=None, limit=200, group_id=None):
     if group_id is not None:
         membership = _data(
             get_supabase().table("chat_group_members")
-            .select("id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
+            .select("group_id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
         )
         if not membership:
             raise PermissionError("User is not a member of this chat group")
@@ -262,7 +262,7 @@ def send_chat_message(email, recipient_id, message, group_id=None):
     if group_id is not None:
         membership = _data(
             get_supabase().table("chat_group_members")
-            .select("id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
+            .select("group_id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
         )
         if not membership:
             raise PermissionError("User is not a member of this chat group")
