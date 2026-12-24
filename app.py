@@ -621,14 +621,10 @@ def render_messages_chat(current_user):
     try:
         recipient_id = None if selected_chat == "public" else selected_chat
         chat_messages = db.load_chat_messages(current_user, recipient_id)
-        current_user_id = str(db.user_id_for_email(current_user))
         for message in chat_messages:
             sender = message.get("sender_email", "")
-            sender_name = message.get("sender_name") or sender
-            role = "user" if str(message.get("sender_id")) == current_user_id else "assistant"
-            with st.chat_message(role):
-                if selected_chat == "public":
-                    st.caption(sender_name)
+            sender_name = (message.get("sender_name") or sender or "משתמש").strip()
+            with st.chat_message(sender_name, avatar="👤"):
                 st.markdown(message["message"])
                 st.caption(message["created_at"].replace("T", " ")[:16])
     except Exception:
