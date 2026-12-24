@@ -171,20 +171,30 @@ def list_chat_users(current_email):
     return [row for row in rows if row.get("email", "").lower() != current_email.lower()]
 
 
-def load_chat_messages(email, recipient_id=None, limit=200):
-    """Load public messages or the private conversation between two users."""
+def load_chat_messages(email, recipient_id=None, limit=200, group_id=None):
+    """Load public, private, or group messages visible to the current user."""
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
     table = get_supabase().table("user_chat_messages")
-    query = table.select("id,sender_id,recipient_id,message,created_at,is_pinned").eq("is_pinned", False)
-    if recipient_id is None:
-        query = query.is_("recipient_id", "null")
-    else:
-        query = query.or_(
-            f"and(sender_id.eq.{uid},recipient_id.eq.{recipient_id}),"
-            f"and(sender_id.eq.{recipient_id},recipient_id.eq.{uid})"
+    query = table.select("id,sender_id,recipient_id,message,created_at,is_pinned,group_id").eq("is_pinned", False)
+    if group_id is not None:
+        membership = _data(
+            get_supabase().table("chat_group_members")
+            .select("id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
         )
+        if not membership:
+            raise PermissionError("User is not a member of this chat group")
+        query = query.eq("group_id", int(group_id))
+    else:
+        query = query.is_("group_id", "null")
+        if recipient_id is None:
+            query = query.is_("recipient_id", "null")
+        else:
+            query = query.or_(
+                f"and(sender_id.eq.{uid},recipient_id.eq.{recipient_id}),"
+                f"and(sender_id.eq.{recipient_id},recipient_id.eq.{uid})"
+            )
     rows = _data(query.order("created_at", desc=True).limit(limit).execute())
     rows.reverse()
 
@@ -206,6 +216,7 @@ def load_pinned_public_message():
         get_supabase().table("user_chat_messages")
         .select("id,sender_id,message,created_at")
         .is_("recipient_id", "null")
+        .is_("group_id", "null")
         .eq("is_pinned", True)
         .order("created_at", desc=True)
         .limit(1)
@@ -234,7 +245,7 @@ def send_pinned_public_message(email, message):
     if not uid:
         raise RuntimeError("User profile not found")
     table = get_supabase().table("user_chat_messages")
-    table.delete().is_("recipient_id", "null").eq("is_pinned", True).execute()
+    table.delete().is_("recipient_id", "null").is_("group_id", "null").eq("is_pinned", True).execute()
     table.insert({
         "sender_id": uid,
         "recipient_id": None,
@@ -243,18 +254,79 @@ def send_pinned_public_message(email, message):
     }).execute()
 
 
-def send_chat_message(email, recipient_id, message):
-    """Send a regular message to one user, or to everyone when recipient_id is None."""
+def send_chat_message(email, recipient_id, message, group_id=None):
+    """Send a message to public chat, a private user, or a group."""
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
+    if group_id is not None:
+        membership = _data(
+            get_supabase().table("chat_group_members")
+            .select("id").eq("group_id", int(group_id)).eq("user_id", uid).limit(1).execute()
+        )
+        if not membership:
+            raise PermissionError("User is not a member of this chat group")
     payload = {
         "sender_id": uid,
         "recipient_id": recipient_id,
+        "group_id": int(group_id) if group_id is not None else None,
         "message": message.strip(),
         "is_pinned": False,
     }
     get_supabase().table("user_chat_messages").insert(payload).execute()
+
+
+def list_user_chat_groups(email):
+    """Return chat groups the current user belongs to."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    memberships = _data(
+        get_supabase().table("chat_group_members")
+        .select("group_id").eq("user_id", uid).execute()
+    )
+    group_ids = [row["group_id"] for row in memberships]
+    if not group_ids:
+        return []
+    groups = _data(
+        get_supabase().table("chat_groups")
+        .select("id,name,created_by,created_at")
+        .in_("id", group_ids).order("created_at", desc=True).execute()
+    )
+    return groups
+
+
+def create_chat_group(email, name, member_ids):
+    """Create a group and add its creator plus the selected registered users."""
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    clean_name = str(name).strip()
+    if not clean_name:
+        raise ValueError("Group name is required")
+    selected_ids = list(dict.fromkeys(str(member_id) for member_id in member_ids if str(member_id) != uid))
+    valid_profiles = _data(
+        get_supabase().table("profiles").select("id").in_("id", selected_ids).execute()
+    ) if selected_ids else []
+    valid_ids = {row["id"] for row in valid_profiles}
+    if len(valid_ids) != len(selected_ids):
+        raise ValueError("One or more selected users do not exist")
+    created = _data(
+        get_supabase().table("chat_groups")
+        .insert({"name": clean_name, "created_by": uid})
+        .select("id").execute()
+    )
+    if not created:
+        raise RuntimeError("Group creation failed")
+    group_id = created[0]["id"]
+    members = [{"group_id": group_id, "user_id": member_id} for member_id in [uid] + selected_ids]
+    try:
+        get_supabase().table("chat_group_members").insert(members).execute()
+    except Exception:
+        logger.exception("Could not add members to new group; rolling back group")
+        get_supabase().table("chat_groups").delete().eq("id", group_id).execute()
+        raise
+    return group_id
 
 
 def load_website_links(email):
