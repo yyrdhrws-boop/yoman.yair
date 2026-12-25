@@ -361,6 +361,95 @@ def render_snake_game():
 
 
 
+@st.dialog("🟢 דודל ג'מפ", width="large")
+def render_doodle_jump():
+    st.caption("קפוץ בין הפלטפורמות, אסוף גובה והיזהר לא ליפול! תנועה: חיצים או A/D. בטלפון אפשר להשתמש בכפתורים.")
+    game_html = r"""
+    <div id="doodle-wrap" style="font-family:Arial,sans-serif;text-align:center;color:#17202a">
+      <div style="display:flex;justify-content:center;gap:24px;font-weight:700;margin:4px">
+        <span>ניקוד: <b id="dj-score">0</b></span>
+        <span>שיא במשחק: <b id="dj-best">0</b></span>
+      </div>
+      <canvas id="doodle-board" width="480" height="600" tabindex="0"
+        style="width:min(100%,480px);height:auto;display:block;margin:8px auto;background:linear-gradient(#bcecff,#f4fbff);border:3px solid #5486a5;border-radius:12px;outline:none;touch-action:none"></canvas>
+      <div id="dj-status" style="min-height:24px;font-weight:700;margin:5px">לחץ על התחל כדי לשחק</div>
+      <button id="dj-start" style="padding:9px 24px;border:0;border-radius:8px;background:#218849;color:white;font-size:16px;cursor:pointer">התחל / משחק חדש</button>
+      <div style="display:flex;justify-content:center;gap:18px;margin:12px">
+        <button data-move="-1" style="padding:10px 24px;border:0;border-radius:8px;background:#e7edf1;font-size:22px">⬅️</button>
+        <button data-move="1" style="padding:10px 24px;border:0;border-radius:8px;background:#e7edf1;font-size:22px">➡️</button>
+      </div>
+    </div>
+    <script>
+    (() => {
+      const canvas=document.getElementById('doodle-board'),ctx=canvas.getContext('2d');
+      const scoreEl=document.getElementById('dj-score'),bestEl=document.getElementById('dj-best'),statusEl=document.getElementById('dj-status');
+      const W=480,H=600;
+      let player,platforms,score,cameraY,keys={},running=false,raf=0,highest=0;
+      bestEl.textContent='0';
+      function makePlatform(y,x){return {x,y,w:72,h:12};}
+      function reset(){
+        cancelAnimationFrame(raf);score=0;cameraY=0;highest=0;keys={};
+        player={x:W/2-17,y:H-95,w:34,h:38,vx:0,vy:-10.5};
+        platforms=[makePlatform(H-35,W/2-36)];
+        for(let i=1;i<11;i++) platforms.push(makePlatform(H-35-i*57,Math.random()*(W-82)));
+        scoreEl.textContent='0';running=true;statusEl.textContent='קפוץ גבוה!';draw();loop();
+      }
+      function draw(){
+        ctx.clearRect(0,0,W,H);
+        const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#a8e4ff');grad.addColorStop(1,'#f7fcff');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+        ctx.fillStyle='rgba(255,255,255,.65)';
+        for(let i=0;i<7;i++){const x=(i*91+30)%W,y=(i*113+35+cameraY*.18)%H;ctx.beginPath();ctx.arc(x,y,18,0,Math.PI*2);ctx.arc(x+19,y+3,14,0,Math.PI*2);ctx.fill();}
+        platforms.forEach(p=>{const y=p.y-cameraY;ctx.fillStyle='#3eaa55';ctx.fillRect(p.x,y,p.w,p.h);ctx.fillStyle='#8be06d';ctx.fillRect(p.x,y,p.w,4);});
+        const py=player.y-cameraY;
+        // דמות ירוקה בסגנון דודל ג'מפ
+        ctx.fillStyle='#70c94b';ctx.beginPath();ctx.ellipse(player.x+17,py+19,17,19,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='white';ctx.beginPath();ctx.arc(player.x+11,py+14,5,0,Math.PI*2);ctx.arc(player.x+23,py+14,5,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle='#263238';ctx.beginPath();ctx.arc(player.x+12,py+14,2,0,Math.PI*2);ctx.arc(player.x+24,py+14,2,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle='#263238';ctx.lineWidth=2;ctx.beginPath();ctx.arc(player.x+17,py+22,5,.15,Math.PI-.15);ctx.stroke();
+        ctx.fillStyle='#f4a261';ctx.fillRect(player.x+4,py+34,10,5);ctx.fillRect(player.x+20,py+34,10,5);
+      }
+      function loop(){
+        if(!running)return;
+        const oldBottom=player.y+player.h;
+        player.vx=((keys.left?-1:0)+(keys.right?1:0))*5.2;
+        player.x+=player.vx;
+        if(player.x>W)player.x=-player.w;if(player.x+player.w<0)player.x=W;
+        player.vy+=.34;player.y+=player.vy;
+        if(player.vy>0){
+          for(const p of platforms){
+            if(oldBottom<=p.y+3 && player.y+player.h>=p.y && player.x+player.w>p.x && player.x<p.x+p.w){
+              player.vy=-10.5;break;
+            }
+          }
+        }
+        if(player.y-cameraY< H*.38){cameraY=player.y-H*.38;}
+        const top=cameraY;
+        platforms=platforms.filter(p=>p.y-cameraY<H+30);
+        while(Math.min(...platforms.map(p=>p.y))>cameraY-100){
+          const minY=Math.min(...platforms.map(p=>p.y));
+          platforms.push(makePlatform(minY-54-Math.random()*18,Math.random()*(W-82)));
+        }
+        score=Math.max(score,Math.floor(Math.max(0,-cameraY)/10));
+        scoreEl.textContent=score;
+        if(player.y-cameraY>H+35){running=false;statusEl.textContent='נפלת! הניקוד שלך: '+score;draw();return;}
+        draw();raf=requestAnimationFrame(loop);
+      }
+      function keyDown(e){const k=e.key.toLowerCase();if(['arrowleft','arrowright','a','d',' '].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;}
+      function keyUp(e){const k=e.key.toLowerCase();if(k==='arrowleft'||k==='a')keys.left=false;if(k==='arrowright'||k==='d')keys.right=false;}
+      document.addEventListener('keydown',keyDown);document.addEventListener('keyup',keyUp);
+      document.querySelectorAll('[data-move]').forEach(b=>{
+        const side=b.dataset.move==='-1'?'left':'right';
+        b.addEventListener('pointerdown',e=>{e.preventDefault();keys[side]=true;});
+        ['pointerup','pointerleave','pointercancel'].forEach(ev=>b.addEventListener(ev,()=>keys[side]=false));
+      });
+      document.getElementById('dj-start').addEventListener('click',reset);
+      platforms=[makePlatform(H-35,W/2-36)];player={x:W/2-17,y:H-95,w:34,h:38};score=0;cameraY=0;draw();
+    })();
+    </script>
+    """
+    components.html(game_html, height=760, scrolling=False)
+
+
 @st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
 def render_build_game():
     st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
@@ -2095,13 +2184,16 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎮 אזור המשחקים")
-        game_snake, game_build = st.columns(2)
+        game_snake, game_build, game_doodle = st.columns(3)
         with game_snake:
             if st.button("🐍 משחק סנייק", use_container_width=True, type="primary"):
                 render_snake_game()
         with game_build:
             if st.button("🧱 עולם הבנייה", use_container_width=True, type="primary"):
                 render_build_game()
+        with game_doodle:
+            if st.button("🟢 דודל ג'מפ", use_container_width=True, type="primary"):
+                render_doodle_jump()
 
     elif st.session_state.app_section == "calendar":
         if st.button("⬅️ חזרה לבחירה"):
