@@ -2386,6 +2386,38 @@ else:
             if st.button("🪙 אסוף מטבעות (+25)", use_container_width=True):
                 db.collect_brainrot_coins(current_user, 25)
                 st.rerun()
+            st.subheader("🥷 ביקור בבסיסים אחרים")
+            st.caption("בחר שחקן כדי לראות את האוסף שבבסיס שלו. אפשר לנסות להעביר יצור אחד לאוסף שלך.")
+            all_players = db.list_brainrot_players()
+            current_player = next((p for p in all_players if p.get("email") == current_user), None)
+            other_players = [p for p in all_players if not current_player or p.get("id") != current_player.get("id")]
+            if other_players:
+                player_choices = {p["id"]: p["display_name"] for p in other_players}
+                target_id = st.selectbox("בחר בסיס של שחקן", list(player_choices.keys()), format_func=lambda uid: player_choices[uid], key="visit_brainrot_base")
+                target_inventory = db.get_brainrot_player_inventory(target_id)
+                if target_inventory:
+                    item_choices = {str(item["id"]): item for item in target_inventory}
+                    selected_inventory_id = st.selectbox(
+                        "בחר יצור להעברה",
+                        list(item_choices.keys()),
+                        format_func=lambda item_id: db.BRAINROT_ITEMS.get(item_choices[item_id]["item_key"], {"name": item_choices[item_id]["item_key"]})["name"],
+                        key="steal_brainrot_item"
+                    )
+                    if st.button("🥷 נסה לגנוב את היצור", use_container_width=True):
+                        try:
+                            stolen_key = db.steal_brainrot_item(current_user, target_id, selected_inventory_id)
+                            stolen_name = db.BRAINROT_ITEMS.get(stolen_key, {"name": stolen_key})["name"]
+                            st.success(f"הצלחת! {stolen_name} עבר לאוסף שלך.")
+                            st.rerun()
+                        except ValueError as exc:
+                            st.warning(str(exc))
+                        except Exception:
+                            logger.exception("Could not transfer collectible")
+                            st.error("הגניבה נכשלה. נסה שוב.")
+                else:
+                    st.info("אין כרגע פריטים בבסיס של השחקן הזה.")
+            else:
+                st.info("אין עדיין שחקנים נוספים לבקר בבסיס שלהם.")
             if is_admin:
                 st.divider()
                 st.subheader("🛠️ לוח מנהל — הענקת פריטים")
