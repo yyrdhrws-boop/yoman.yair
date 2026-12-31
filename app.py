@@ -2231,6 +2231,25 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎨 סטודיו לעיצוב הדמות שלי")
+        # בטלפונים וברוחב צר יש לאפשר לשמות האפשרויות לרדת לשורה נוספת במקום להיחתך.
+        st.markdown("""
+            <style>
+            div[data-testid="stButton"] button {
+                height: auto !important;
+                min-height: 48px !important;
+                white-space: normal !important;
+                padding: 0.45rem 0.35rem !important;
+            }
+            div[data-testid="stButton"] button p,
+            div[data-testid="stButton"] button [data-testid="stMarkdownContainer"] {
+                white-space: normal !important;
+                overflow: visible !important;
+                text-overflow: clip !important;
+                overflow-wrap: anywhere !important;
+                line-height: 1.25 !important;
+            }
+            </style>
+        """, unsafe_allow_html=True)
         st.caption("בחר כל חלק בדמות — החולצה, המכנסיים, השיער והפנים משתנים בתצוגה המקדימה.")
         try:
             saved_avatar = db.get_avatar(current_user)
@@ -2320,7 +2339,7 @@ else:
                                 st.rerun()
                     return st.session_state[state_key]
 
-                skin_name = render_image_choices("🎨 גוון עור", skin_options, "avatar_skin_choice", "skin", "בהיר", "skin", columns=5)
+                skin_name = render_image_choices("🎨 גוון עור", skin_options, "avatar_skin_choice", "skin", "בהיר", "skin", columns=3)
                 pants_name = render_image_choices("👖 מכנסיים", pants_options, "avatar_pants_choice", "pants", "ג׳ינס כחול", "pants")
                 shoe_name = render_image_choices("👟 נעליים", shoe_options, "avatar_shoes_choice", "shoes", "נעליים שחורות", "shoes")
                 hair_name = render_image_choices("💇 שיער", hair_options, "avatar_hair_choice", "hair", "קצר שחור", "hair")
