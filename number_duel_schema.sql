@@ -35,3 +35,9 @@ create index if not exists number_duel_games_players_idx on public.number_duel_g
 alter table public.number_duel_presence enable row level security;
 alter table public.number_duel_requests enable row level security;
 alter table public.number_duel_games enable row level security;
+
+-- Allow the backend service role to manage matchmaking and duel data.
+-- RLS remains enabled; service_role bypasses RLS by design.
+grant select, insert, update, delete on table public.number_duel_presence to service_role;
+grant select, insert, update, delete on table public.number_duel_requests to service_role;
+grant select, insert, update, delete on table public.number_duel_games to service_role;
