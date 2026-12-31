@@ -200,8 +200,8 @@ def get_events_for_user_on_date(user_email, target_date, target_time=None, viewe
     all_saved_events = load_user_events(user_email)
     personal_events = [e for e in all_saved_events if e["date"] == date_str]
 
-    # אירועים קבועים מוצגים למנהל בלבד.
-    recurring_events = load_recurring_events(user_email, day_of_week) if viewer_is_admin else []
+    # אירועים קבועים מוצגים גם למשתמש שאליו הם משויכים, ולא רק למנהל.
+    recurring_events = load_recurring_events(user_email, day_of_week)
 
     all_day_events = sorted(personal_events + recurring_events, key=lambda x: x["time"])
     if target_time:
