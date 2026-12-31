@@ -361,6 +361,90 @@ def render_snake_game():
 
 
 
+
+@st.dialog("⚔️ קרב הניחושים", width="large")
+def render_guess_battle(current_user):
+    st.caption("נחשו בתורות מספר סודי בין 1 ל־100. הראשון שמנחש נכון מנצח.")
+    mode = st.radio("בחר מצב משחק", ["נגד הבוט", "נגד חבר"], horizontal=True, key="guess_battle_mode")
+    if mode == "נגד הבוט":
+        html = r"""
+        <div dir="rtl" style="font-family:Arial;text-align:center;color:#263238">
+          <div style="display:flex;justify-content:space-around;background:#f3f5fa;padding:10px;border-radius:12px;font-weight:bold"><span>אתה: <b id="gbs">0</b></span><span>בוט: <b id="gbb">0</b></span></div>
+          <div id="gbm" style="margin:14px 0;padding:14px;background:#f7f8fc;border-radius:12px;font-weight:bold">התור שלך! בחר מספר</div>
+          <div id="gbr" style="margin-bottom:10px;color:#4c51bf;font-weight:bold">טווח אפשרי: 1 עד 100</div>
+          <div style="display:flex;gap:8px;margin-bottom:12px"><input id="gbi" type="number" min="1" max="100" placeholder="1 - 100" style="flex:1;min-width:0;padding:12px;border:2px solid #dce2ed;border-radius:10px;font-size:18px;text-align:center"><button id="gbgo" style="padding:10px 20px;background:#667eea;color:white;border:0;border-radius:10px;font-weight:bold">נחש</button></div>
+          <div id="gbgrid" style="display:grid;grid-template-columns:repeat(10,1fr);gap:4px;background:#f5f6fa;padding:8px;border-radius:10px"></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px"><div style="background:#f5f7fb;border-radius:10px;padding:8px"><b>הניחושים שלך</b><div id="gbpl"></div></div><div style="background:#f5f7fb;border-radius:10px;padding:8px"><b>ניחושי הבוט</b><div id="gbbl"></div></div></div>
+          <button id="gbrst" style="display:none;width:100%;margin-top:12px;padding:12px;background:#10a36c;color:white;border:0;border-radius:10px;font-weight:bold">🔄 משחק חדש</button>
+        </div>
+        <script>
+        (()=>{const $=id=>document.getElementById(id),grid=$('gbgrid'),input=$('gbi');let secret,lo,hi,turn,done,pw=0,bw=0;
+        function chip(el,n,color){let s=document.createElement('span');s.textContent=n;s.style.cssText='display:inline-block;margin:3px;padding:3px 8px;border-radius:20px;background:'+color+';font-weight:bold';el.appendChild(s)}
+        function draw(){grid.innerHTML='';for(let n=1;n<=100;n++){let c=document.createElement('button');c.textContent=n;c.disabled=done||!turn||n<lo||n>hi;c.style.cssText='padding:5px 0;border:1px solid #dce2ed;border-radius:5px;background:'+(c.disabled?'#e6e8ed':'white')+';font-size:11px';c.onclick=()=>{input.value=n;guess()};grid.appendChild(c)}$('gbr').textContent='טווח אפשרי: '+lo+' עד '+hi}
+        function start(){secret=Math.floor(Math.random()*100)+1;lo=1;hi=100;turn=true;done=false;$('gbpl').innerHTML='';$('gbbl').innerHTML='';$('gbm').textContent='התור שלך! בחר מספר';$('gbrst').style.display='none';input.disabled=false;$('gbgo').disabled=false;input.value='';draw()}
+        function end(w){done=true;if(w==='p'){pw++;$('gbs').textContent=pw;$('gbm').textContent='🏆 ניצחת! המספר הוא '+secret}else{bw++;$('gbb').textContent=bw;$('gbm').textContent='🤖 הבוט ניצח! המספר היה '+secret}$('gbrst').style.display='block';draw()}
+        function narrow(n){if(n<secret)lo=n+1;else hi=n-1;draw()}
+        function guess(){if(done||!turn)return;let n=Number(input.value);if(!Number.isInteger(n)||n<lo||n>hi){$('gbm').textContent='בחר מספר בין '+lo+' ל־'+hi;return}chip($('gbpl'),n,'#dbeafe');input.value='';if(n===secret){end('p');return}narrow(n);$('gbm').textContent=n<secret?'📉 נמוך מדי!':'📈 גבוה מדי!';turn=false;input.disabled=true;$('gbgo').disabled=true;draw();setTimeout(bot,650)}
+        function bot(){if(done)return;let n=Math.floor((lo+hi)/2);chip($('gbbl'),n,'#f3e8ff');if(n===secret){end('b');return}narrow(n);$('gbm').textContent='התור שלך! הבוט ניחש '+n+' — '+(n<secret?'נמוך מדי':'גבוה מדי');turn=true;input.disabled=false;$('gbgo').disabled=false;draw()}
+        $('gbgo').onclick=guess;input.addEventListener('keydown',e=>{if(e.key==='Enter')guess()});$('gbrst').onclick=start;start()})();
+        </script>"""
+        components.html(html, height=650, scrolling=True)
+        return
+
+    st.info("כדי להופיע ברשימת השחקנים, השאר את המסך פתוח ולחץ על רענון. החבר צריך להיכנס גם הוא למסך ״נגד חבר״.")
+    try:
+        db.set_duel_searching(current_user, True)
+        if st.button("🔄 רענן שחקנים ובקשות", use_container_width=True):
+            st.rerun()
+        my_id = db.user_id_for_email(current_user)
+        active = db.get_active_duel(current_user)
+        if active:
+            st.subheader("⚔️ המשחק שלך")
+            opponent = active["player2_name"] if active["player1_id"] == my_id else active["player1_name"]
+            st.write(f"יריב: **{opponent}**")
+            if active["status"] == "finished":
+                st.success("🏆 ניצחת!" if active.get("winner_id") == my_id else "המשחק הסתיים — היריב ניצח.")
+            elif active["turn_user_id"] == my_id:
+                st.success(f"התור שלך! טווח: {active['min_possible']} עד {active['max_possible']}")
+                with st.form("number_duel_guess_form"):
+                    guess = st.number_input("הניחוש שלך", min_value=int(active["min_possible"]), max_value=int(active["max_possible"]), step=1)
+                    submitted = st.form_submit_button("נחש")
+                if submitted:
+                    db.submit_duel_guess(current_user, active["id"], int(guess))
+                    st.rerun()
+            else:
+                st.info(f"ממתין ליריב. הטווח: {active['min_possible']} עד {active['max_possible']}. לחץ רענן כדי לבדוק.")
+            for item in active.get("guesses", []):
+                st.caption(f"{item.get('player_name','שחקן')}: {item.get('guess')} — {item.get('hint','')}")
+        else:
+            requests = db.list_duel_requests(current_user)
+            if requests:
+                st.subheader("📩 בקשות משחק")
+                for req in requests:
+                    c1,c2,c3 = st.columns([3,1,1])
+                    c1.write(f"**{req['from_name']}** רוצה לשחק איתך")
+                    if c2.button("קבל", key=f"duel_accept_{req['id']}"):
+                        db.respond_duel_request(current_user, req["id"], True)
+                        st.rerun()
+                    if c3.button("דחה", key=f"duel_reject_{req['id']}"):
+                        db.respond_duel_request(current_user, req["id"], False)
+                        st.rerun()
+            st.subheader("🟢 שחקנים שמחפשים חבר")
+            players = db.list_duel_players(current_user)
+            if not players:
+                st.caption("כרגע אין שחקנים זמינים. בקש מחבר לפתוח את המסך הזה.")
+            for player in players:
+                c1,c2 = st.columns([3,1])
+                c1.write(f"👤 **{player['name']}**")
+                if c2.button("שלח בקשה", key=f"duel_invite_{player['id']}"):
+                    db.create_duel_request(current_user, player["id"])
+                    st.success("הבקשה נשלחה!")
+                    st.rerun()
+    except Exception:
+        logger.exception("Number duel matchmaking failed")
+        st.error("לא ניתן להתחבר לחיפוש השחקנים. יש להריץ קודם את קובץ SQL של המשחק ב־Supabase.")
+
+
 @st.dialog("🟢 דודל ג'מפ", width="large")
 def render_doodle_jump():
     st.caption("קפוץ בין הפלטפורמות, אסוף גובה והיזהר לא ליפול! תנועה: חיצים או A/D. בטלפון אפשר להשתמש בכפתורים.")
@@ -2184,7 +2268,7 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎮 אזור המשחקים")
-        game_snake, game_build, game_doodle = st.columns(3)
+        game_snake, game_build, game_doodle, game_guess = st.columns(4)
         with game_snake:
             if st.button("🐍 משחק סנייק", use_container_width=True, type="primary"):
                 render_snake_game()
@@ -2194,6 +2278,9 @@ else:
         with game_doodle:
             if st.button("🟢 דודל ג'מפ", use_container_width=True, type="primary"):
                 render_doodle_jump()
+        with game_guess:
+            if st.button("⚔️ קרב הניחושים", use_container_width=True, type="primary"):
+                render_guess_battle(current_user)
 
     elif st.session_state.app_section == "calendar":
         if st.button("⬅️ חזרה לבחירה"):
