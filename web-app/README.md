@@ -31,3 +31,14 @@
 לעולם אין להגדיר `SUPABASE_KEY` מסוג service_role או secret key במשתנה שמתחיל ב-`VITE_` או בקוד דפדפן.
 
 בשלב זה מופעל אימות משתמשים בלבד. נתוני היומן, המשחקים, הצ'אט והפרופיל עדיין לא נקראים מהדפדפן, עד שתתווסף מדיניות RLS מתאימה לכל טבלה.
+
+## פרסום חינמי ראשוני ב-Vercel
+
+1. היכנס ל-`vercel.com` והתחבר עם GitHub.
+2. בחר **Add New → Project** וייבא את `yyrdhrws-boop/yoman.yair`.
+3. בשדה **Root Directory** בחר `web-app`.
+4. ודא שהפקודה היא `npm run build` ותיקיית הפלט היא `dist` (קובץ `vercel.json` כבר מגדיר זאת).
+5. לפני פרסום גרסת הכניסה, הוסף ב-Environment Variables את `VITE_SUPABASE_URL` ואת `VITE_SUPABASE_ANON_KEY` עם הערכים הציבוריים המתאימים מפרויקט Supabase. אין להוסיף מפתח service_role/secret.
+6. לחץ Deploy.
+
+הפריסה היא אתר נפרד מה-Streamlit הקיים. אל תכבה את Streamlit בזמן הבדיקות.
