@@ -901,3 +901,91 @@ def record_game_result(email, game_key, score=0, outcome=None):
         "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
     }, on_conflict="user_id,game_key").execute()
     return {"best_score": new_score, "games_played": games_played, "wins": wins, "losses": losses}
+
+
+# Avatar and original collectible-creature game
+BRAINROT_ITEMS = {
+    "broom": {"name": "🧹 מטאטא", "price": 250},
+    "cosmic_cat": {"name": "🐱 חתול קוסמי", "price": 500},
+    "neon_frog": {"name": "🐸 צפרדע ניאון", "price": 750},
+    "golden_duck": {"name": "🦆 ברווז זהב", "price": 1200},
+    "rocket": {"name": "🚀 רקטה", "price": 1800},
+}
+
+def get_avatar(email):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    rows = _data(get_supabase().table("player_avatars").select("*").eq("user_id", uid).limit(1).execute())
+    return rows[0] if rows else {"color": "#55c96b", "accessory": "none"}
+
+def save_avatar(email, color, accessory):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    get_supabase().table("player_avatars").upsert({"user_id": uid, "color": color, "accessory": accessory, "updated_at": "now()"}).execute()
+
+def get_brainrot_profile(email):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    sb = get_supabase()
+    rows = _data(sb.table("brainrot_players").select("coins").eq("user_id", uid).limit(1).execute())
+    if not rows:
+        sb.table("brainrot_players").insert({"user_id": uid, "coins": 100}).execute()
+        coins = 100
+    else:
+        coins = int(rows[0].get("coins", 0))
+    inventory = _data(sb.table("brainrot_inventory").select("id,item_key,acquired_at").eq("user_id", uid).order("acquired_at", desc=True).execute())
+    return {"coins": coins, "inventory": inventory}
+
+def collect_brainrot_coins(email, amount=25):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    sb = get_supabase()
+    profile = _data(sb.table("brainrot_players").select("coins").eq("user_id", uid).limit(1).execute())
+    if not profile:
+        sb.table("brainrot_players").insert({"user_id": uid, "coins": 100}).execute()
+        current = 100
+    else:
+        current = int(profile[0].get("coins", 0))
+    new_total = current + max(0, int(amount))
+    sb.table("brainrot_players").update({"coins": new_total, "updated_at": "now()"}).eq("user_id", uid).execute()
+    return new_total
+
+def buy_brainrot_item(email, item_key, free=False):
+    if item_key not in BRAINROT_ITEMS:
+        raise ValueError("Unknown game item")
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    sb = get_supabase()
+    profile = _data(sb.table("brainrot_players").select("coins").eq("user_id", uid).limit(1).execute())
+    if not profile:
+        sb.table("brainrot_players").insert({"user_id": uid, "coins": 100}).execute()
+        coins = 100
+    else:
+        coins = int(profile[0].get("coins", 0))
+    price = 0 if free else int(BRAINROT_ITEMS[item_key]["price"])
+    if coins < price:
+        raise ValueError("אין מספיק מטבעות")
+    if price:
+        sb.table("brainrot_players").update({"coins": coins-price, "updated_at": "now()"}).eq("user_id", uid).execute()
+    sb.table("brainrot_inventory").insert({"user_id": uid, "item_key": item_key}).execute()
+    return coins-price
+
+def list_brainrot_players():
+    rows = _data(get_supabase().table("profiles").select("id,email,full_name,manager").order("email").execute())
+    for row in rows:
+        row["display_name"] = (row.get("full_name") or "").strip() or row.get("email", "")
+        inv = _data(get_supabase().table("brainrot_inventory").select("item_key").eq("user_id", row["id"]).execute())
+        row["items_count"] = len(inv)
+    return rows
+
+def manager_award_brainrot_item(manager_email, target_user_id, item_key):
+    if not is_manager(manager_email):
+        raise PermissionError("Manager access required")
+    if item_key not in BRAINROT_ITEMS:
+        raise ValueError("Unknown game item")
+    get_supabase().table("brainrot_inventory").insert({"user_id": target_user_id, "item_key": item_key}).execute()
