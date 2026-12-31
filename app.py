@@ -294,6 +294,7 @@ def render_snake_game():
     </div>
     <script>
     (() => {
+      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
       const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
       const startBtn=document.getElementById('start'),cell=20,count=20;
@@ -341,7 +342,7 @@ def render_snake_game():
           ctx.moveTo(cx+dir.x*8,cy+dir.y*8);ctx.lineTo(cx+dir.x*13-dir.y*2,cy+dir.y*13+dir.x*2);ctx.stroke();
         }
       }
-      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;}
+      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;saveGameResult('snake',score);}
       function tick(){
         dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
         if(head.x<0||head.y<0||head.x>=count||head.y>=count||snake.some((p,i)=>i<snake.length-1&&p.x===head.x&&p.y===head.y)){end();return;}
@@ -400,7 +401,7 @@ def render_guess_battle(current_user):
         function chip(el,n,color){let s=document.createElement('span');s.textContent=n;s.style.cssText='display:inline-block;margin:3px;padding:3px 8px;border-radius:20px;background:'+color+';font-weight:bold';el.appendChild(s)}
         function draw(){grid.innerHTML='';for(let n=lo;n<=hi;n++){let c=document.createElement('button');c.textContent=n;c.disabled=done||!turn;c.style.cssText='padding:5px 0;border:1px solid #dce2ed;border-radius:5px;background:white;font-size:11px';c.onclick=()=>{c.style.background='#22c55e';c.style.color='white';c.style.borderColor='#16a34a';input.value=n;setTimeout(guess,120)};grid.appendChild(c)}$('gbr').textContent='טווח אפשרי: '+lo+' עד '+hi}
         function start(){secret=Math.floor(Math.random()*100)+1;lo=1;hi=100;turn=true;done=false;$('gbpl').innerHTML='';$('gbbl').innerHTML='';$('gbm').textContent='🎯 משחק חדש! התור שלך — בחר מספר';input.disabled=false;$('gbgo').disabled=false;input.value='';draw()}
-        function end(w){done=true;if(w==='p'){pw++;$('gbs').textContent=pw;$('gbm').textContent='🏆 ניצחת! המספר הוא '+secret+' — המשחק הבא מתחיל בעוד רגע…'}else{bw++;$('gbb').textContent=bw;$('gbm').textContent='🤖 הבוט ניצח! המספר היה '+secret+' — המשחק הבא מתחיל בעוד רגע…'}draw();start()}
+        function end(w){done=true;if(w==='p'){pw++;$('gbs').textContent=pw;$('gbm').textContent='🏆 ניצחת! המספר הוא '+secret+' — המשחק הבא מתחיל בעוד רגע…';saveGameResult('guess_battle',0,'win')}else{bw++;$('gbb').textContent=bw;$('gbm').textContent='🤖 הבוט ניצח! המספר היה '+secret+' — המשחק הבא מתחיל בעוד רגע…';saveGameResult('guess_battle',0,'loss')}draw();start()}
         function narrow(n){if(n<secret)lo=n+1;else hi=n-1;draw()}
         function guess(){if(done||!turn)return;let n=Number(input.value);if(!Number.isInteger(n)||n<lo||n>hi){$('gbm').textContent='בחר מספר בין '+lo+' ל־'+hi;return}chip($('gbpl'),n,'#bbf7d0');input.value='';if(n===secret){end('p');return}narrow(n);$('gbm').textContent=n<secret?'📉 נמוך מדי!':'📈 גבוה מדי!';turn=false;input.disabled=true;$('gbgo').disabled=true;$('gbm').textContent='🤖 הבוט חושב על הניחוש שלו…';draw();setTimeout(bot,1200)}
         function bot(){if(done)return;let n=Math.floor((lo+hi)/2);chip($('gbbl'),n,'#f3e8ff');if(n===secret){end('b');return}narrow(n);$('gbm').textContent='התור שלך! הבוט ניחש '+n+' — '+(n<secret?'נמוך מדי':'גבוה מדי');turn=true;input.disabled=false;$('gbgo').disabled=false;draw()}
@@ -484,6 +485,7 @@ def render_doodle_jump():
     </div>
     <script>
     (() => {
+      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
       const canvas=document.getElementById('doodle-board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('dj-score'),bestEl=document.getElementById('dj-best'),statusEl=document.getElementById('dj-status');
       const W=480,H=600;
@@ -534,7 +536,7 @@ def render_doodle_jump():
         }
         score=Math.max(score,Math.floor(Math.max(0,-cameraY)/10));
         scoreEl.textContent=score;
-        if(player.y-cameraY>H+35){running=false;statusEl.textContent='נפלת! הניקוד שלך: '+score;draw();return;}
+        if(player.y-cameraY>H+35){running=false;statusEl.textContent='נפלת! הניקוד שלך: '+score;draw();saveGameResult('doodle_jump',score);return;}
         draw();raf=requestAnimationFrame(loop);
       }
       function keyDown(e){const k=e.key.toLowerCase();if(['arrowleft','arrowright','a','d',' '].includes(k))e.preventDefault();if(k==='arrowleft'||k==='a')keys.left=true;if(k==='arrowright'||k==='d')keys.right=true;}
@@ -1525,6 +1527,7 @@ def render_snake_game():
     </div>
     <script>
     (() => {
+      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
       const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
       const startBtn=document.getElementById('start'),cell=20,count=20;
@@ -1572,7 +1575,7 @@ def render_snake_game():
           ctx.moveTo(cx+dir.x*8,cy+dir.y*8);ctx.lineTo(cx+dir.x*13-dir.y*2,cy+dir.y*13+dir.x*2);ctx.stroke();
         }
       }
-      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;}
+      function end(){running=false;clearInterval(timer);statusEl.textContent='המשחק הסתיים! הניקוד שלך: '+score;saveGameResult('snake',score);}
       function tick(){
         dir=nextDir;const head={x:snake[0].x+dir.x,y:snake[0].y+dir.y};
         if(head.x<0||head.y<0||head.x>=count||head.y>=count||snake.some((p,i)=>i<snake.length-1&&p.x===head.x&&p.y===head.y)){end();return;}
@@ -2166,6 +2169,23 @@ elif st.session_state.logged_in_user is None:
                     st.error("לא ניתן להשלים את בקשת שחזור הסיסמה כרגע. נסה שוב מאוחר יותר.")
 else:
     current_user = st.session_state.logged_in_user
+    try:
+        params = st.query_params
+        game_result = params.get("game_result")
+        if game_result:
+            db.record_game_result(
+                current_user,
+                game_result,
+                score=int(params.get("game_score", "0") or 0),
+                outcome=params.get("game_outcome"),
+            )
+            for param_name in ("game_result", "game_score", "game_outcome", "game_nonce"):
+                if param_name in st.query_params:
+                    del st.query_params[param_name]
+            st.toast("השיא והתוצאה נשמרו בהצלחה! 🏆")
+    except Exception:
+        logger.exception("Could not save game result")
+        st.warning("לא הצלחנו לשמור את תוצאת המשחק. נסה שוב.")
     is_admin = is_user_admin(current_user)
 
     # Run the global expired-event cleanup once when a manager enters the app.
@@ -2287,6 +2307,26 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎮 אזור המשחקים")
+        try:
+            game_stats = db.get_game_stats(current_user)
+            labels = [
+                ("snake", "🐍 סנייק"),
+                ("doodle_jump", "🟢 דודל ג'מפ"),
+                ("guess_battle", "⚔️ קרב הניחושים"),
+            ]
+            stat_cols = st.columns(3)
+            for stat_col, (game_key, game_label) in zip(stat_cols, labels):
+                item = game_stats.get(game_key, {})
+                with stat_col:
+                    st.markdown(f"**{game_label}**")
+                    if game_key == "guess_battle":
+                        st.metric("ניצחונות / הפסדים", f"{item.get('wins', 0)} / {item.get('losses', 0)}")
+                    else:
+                        st.metric("שיא נקודות", item.get("best_score", 0))
+                    st.caption(f"משחקים: {item.get('games_played', 0)}")
+        except Exception:
+            logger.exception("Could not load personal game records")
+            st.caption("לא ניתן לטעון את השיאים כרגע.")
         game_snake, game_build, game_doodle, game_guess = st.columns(4)
         with game_snake:
             if st.button("🐍 משחק סנייק", use_container_width=True, type="primary"):
