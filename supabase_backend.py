@@ -917,13 +917,20 @@ def get_avatar(email):
     if not uid:
         raise RuntimeError("User profile not found")
     rows = _data(get_supabase().table("player_avatars").select("*").eq("user_id", uid).limit(1).execute())
-    return rows[0] if rows else {"color": "#55c96b", "accessory": "none"}
+    if rows:
+        row = rows[0]
+        style = row.get("avatar_style") or {}
+        return {"color": row.get("color", "#55c96b"), "accessory": row.get("accessory", "none"), **style}
+    return {"color": "#55c96b", "accessory": "none"}
 
-def save_avatar(email, color, accessory):
+def save_avatar(email, color, accessory, style=None):
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
-    get_supabase().table("player_avatars").upsert({"user_id": uid, "color": color, "accessory": accessory}).execute()
+    payload = {"user_id": uid, "color": color, "accessory": accessory}
+    if style is not None:
+        payload["avatar_style"] = style
+    get_supabase().table("player_avatars").upsert(payload).execute()
 
 def get_brainrot_profile(email):
     uid = user_id_for_email(email)
