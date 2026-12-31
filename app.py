@@ -2261,26 +2261,119 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🧠 עולם היצורים")
-        st.caption("משחק מקורי: אסוף יצורים, הרחב את האוסף שלך, קנה פריטים במטבעות והענק מתנות לחברים.")
+        st.caption("עולם תלת־ממדי מקורי: הסתובב עם WASD, הזז את העכבר כדי להסתכל, והתקרב למסלול היצורים.")
+        world_html = r"""
+        <div id="brainrot-world" style="position:relative;width:100%;height:650px;border-radius:18px;overflow:hidden;background:#101827;font-family:Arial,sans-serif">
+          <div id="world-hud" style="position:absolute;z-index:3;top:12px;right:12px;background:#101827dd;color:white;padding:10px 14px;border-radius:12px;line-height:1.6">
+            <b>🌍 עולם היצורים</b><br><small>WASD — תנועה · עכבר — מבט · רווח — קפיצה · גלגלת — זום</small>
+          </div>
+          <div id="world-tip" style="position:absolute;z-index:3;bottom:12px;left:50%;transform:translateX(-50%);background:#101827dd;color:white;padding:9px 14px;border-radius:12px;white-space:nowrap">לחץ בתוך העולם כדי להתחיל להסתכל עם העכבר</div>
+          <div id="world-error" style="display:none;position:absolute;inset:0;z-index:5;background:#101827;color:white;padding:30px;text-align:center">לא ניתן לטעון את העולם התלת־ממדי. בדוק שחיבור האינטרנט זמין ונסה לרענן.</div>
+        </div>
+        <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+        <script>
+        (() => {
+          const host=document.getElementById('brainrot-world');
+          if(!window.THREE){document.getElementById('world-error').style.display='block';return;}
+          const THREE=window.THREE;
+          const scene=new THREE.Scene();scene.background=new THREE.Color(0x8bd4ff);scene.fog=new THREE.Fog(0x8bd4ff,35,100);
+          const camera=new THREE.PerspectiveCamera(70,host.clientWidth/host.clientHeight,.1,180);
+          const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(host.clientWidth,host.clientHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;host.appendChild(renderer.domElement);
+          scene.add(new THREE.HemisphereLight(0xffffff,0x52724c,2));
+          const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-12,25,10);sun.castShadow=true;scene.add(sun);
+          const mat=(color,roughness=.8)=>new THREE.MeshStandardMaterial({color,roughness});
+          const grass=mat(0x58b957),pathMat=mat(0xd7c19a),white=mat(0xffffff),dark=mat(0x283447);
+          function cube(parent,x,y,z,w,h,d,material){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;parent.add(m);return m;}
+          const floor=cube(scene,0,-.45,0,100,.8,100,grass);
+          // Main creature conveyor lane and glowing borders.
+          cube(scene,0,.02,0,8,.18,48,pathMat);
+          cube(scene,-4.1,.3,0,.18,.55,48,mat(0x36d9e8));
+          cube(scene,4.1,.3,0,.18,.55,48,mat(0xffd34e));
+          for(let z=-22;z<24;z+=3){cube(scene,0,.14,z,7.6,.06,.08,mat(0xb69c70));}
+          // Player bases on both sides of the lane.
+          const baseColors=[0x47b8ff,0xff8b58,0xb47cff,0x55d69a,0xff6fae,0xe8c34f];
+          function label(text,x,z,color){const c=document.createElement('canvas');c.width=512;c.height=128;const g=c.getContext('2d');g.fillStyle='#182437dd';g.fillRect(0,0,512,128);g.fillStyle='#ffffff';g.font='bold 54px Arial';g.textAlign='center';g.fillText(text,256,82);const t=new THREE.CanvasTexture(c);const m=new THREE.Mesh(new THREE.PlaneGeometry(7,1.75),new THREE.MeshBasicMaterial({map:t,transparent:true,side:THREE.DoubleSide}));m.position.set(x,5,z);m.lookAt(0,5,0);scene.add(m);}
+          for(let i=0;i<6;i++){
+            const z=-20+i*8,side=i%2===0?-1:1,x=side*11,color=baseColors[i];
+            cube(scene,x,.25,z,9,.5,8,mat(color));
+            cube(scene,x,2.1,z-3.8,9,3.7,.35,mat(color));
+            cube(scene,x-side*4.35,1.4,z,.3,2.8,8,mat(color));
+            cube(scene,x+side*4.35,1.4,z,.3,2.8,8,mat(color));
+            cube(scene,x,1.1,z,2.2,1.9,2.2,mat(0xf2f5ff));
+            cube(scene,x,2.2,z,2.5,.18,2.5,mat(color));
+            label(i===0?'הבסיס שלך':'בסיס שחקן '+(i+1),x,z,color);
+          }
+          // Decorative trees and lamps.
+          for(let i=0;i<34;i++){
+            const x=(Math.random()<.5?-1:1)*(17+Math.random()*18),z=-24+Math.random()*48;
+            cube(scene,x,1,z,.55,2,.55,mat(0x80502d));
+            const crown=new THREE.Mesh(new THREE.SphereGeometry(1.6,10,8),mat([0x278c54,0x329c62,0x3b9b50][i%3]));crown.position.set(x,3,z);crown.castShadow=true;scene.add(crown);
+          }
+          // Cute original collectible creatures moving along the central lane.
+          const creatures=[];
+          const creatureDefs=[['🐸',0x4edb79],['🐱',0xffb35c],['🦆',0xffdf55],['🐙',0xb78aff],['👾',0x64d9e8],['🐼',0xf1f1f1]];
+          function makeCreature(index){
+            const group=new THREE.Group();const color=creatureDefs[index%creatureDefs.length][1];
+            const body=new THREE.Mesh(new THREE.SphereGeometry(.72,18,14),mat(color));body.position.y=1.05;body.castShadow=true;group.add(body);
+            const belly=new THREE.Mesh(new THREE.SphereGeometry(.48,16,12),mat(0xffffff));belly.scale.set(1,.7,.35);belly.position.set(0,.95,.53);group.add(belly);
+            for(const side of [-1,1]){
+              const eye=new THREE.Mesh(new THREE.SphereGeometry(.11,10,8),mat(0x182437));eye.position.set(side*.23,1.25,.64);group.add(eye);
+              const foot=cube(group,side*.35,.25,0,.22,.35,.35,mat(color));foot.rotation.z=side*.12;
+            }
+            const ear1=new THREE.Mesh(new THREE.ConeGeometry(.2,.42,8),mat(color));ear1.position.set(-.4,1.72,0);ear1.rotation.z=-.35;group.add(ear1);
+            const ear2=ear1.clone();ear2.position.x=.4;ear2.rotation.z=.35;group.add(ear2);
+            group.position.set(-2.5,0,-22-index*7);scene.add(group);creatures.push({group,index,speed:.8+index*.13,phase:index});
+          }
+          for(let i=0;i<creatureDefs.length;i++)makeCreature(i);
+          // Player avatar.
+          const player=new THREE.Group();scene.add(player);
+          const skin=mat(0xf0bd91),shirt=mat(0x2878d0),pants=mat(0x263b70);
+          cube(player,0,1.35,0,.85,.95,.48,shirt);cube(player,0,2.15,0,.65,.65,.65,skin);
+          cube(player,-.58,1.35,0,.28,.95,.3,skin);cube(player,.58,1.35,0,.28,.95,.3,skin);
+          cube(player,-.22,.45,0,.32,.9,.36,pants);cube(player,.22,.45,0,.32,.9,.36,pants);
+          player.position.set(0,0,17);
+          let yaw=0,pitch=-.15,distance=7,vertical=0,onGround=true;
+          const keys={};let pointer=false;
+          renderer.domElement.addEventListener('click',()=>{renderer.domElement.requestPointerLock?.();});
+          document.addEventListener('pointerlockchange',()=>{pointer=document.pointerLockElement===renderer.domElement;document.getElementById('world-tip').textContent=pointer?'השתמש ב־WASD כדי לנוע · ESC לשחרור העכבר':'לחץ בתוך העולם כדי להפעיל מבט עם העכבר';});
+          document.addEventListener('mousemove',e=>{if(!pointer)return;yaw-=e.movementX*.0025;pitch=Math.max(-.9,Math.min(.45,pitch-e.movementY*.002));});
+          document.addEventListener('keydown',e=>{keys[e.code]=true;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();});
+          document.addEventListener('keyup',e=>keys[e.code]=false);
+          host.addEventListener('wheel',e=>{distance=Math.max(3.5,Math.min(15,distance+e.deltaY*.008));});
+          let last=performance.now();
+          function animate(now){
+            requestAnimationFrame(animate);const dt=Math.min((now-last)/1000,.04);last=now;
+            const forward=(keys.KeyW||keys.ArrowUp?1:0)-(keys.KeyS||keys.ArrowDown?1:0);
+            const sideways=(keys.KeyD||keys.ArrowRight?1:0)-(keys.KeyA||keys.ArrowLeft?1:0);
+            const speed=8*dt;player.position.x+=(-Math.sin(yaw)*forward+Math.cos(yaw)*sideways)*speed;player.position.z+=(-Math.cos(yaw)*forward-Math.sin(yaw)*sideways)*speed;
+            player.position.x=Math.max(-18,Math.min(18,player.position.x));player.position.z=Math.max(-25,Math.min(23,player.position.z));
+            if(keys.Space&&onGround){vertical=7;onGround=false;}vertical-=18*dt;player.position.y+=vertical*dt;if(player.position.y<0){player.position.y=0;vertical=0;onGround=true;}
+            if(forward||sideways)player.rotation.y=yaw+Math.PI;
+            creatures.forEach(c=>{c.group.position.z+=c.speed*dt;if(c.group.position.z>24)c.group.position.z=-24;c.group.position.y=Math.sin(now*.002+c.phase)*.12; c.group.rotation.y=Math.sin(now*.001+c.phase)*.15;});
+            const target=new THREE.Vector3(player.position.x,player.position.y+1.5,player.position.z);
+            const cam=new THREE.Vector3(target.x+Math.sin(yaw)*distance,target.y+2.1+pitch*3,target.z+Math.cos(yaw)*distance);
+            camera.position.lerp(cam,.18);camera.lookAt(target);
+            renderer.render(scene,camera);
+          }
+          requestAnimationFrame(animate);
+          new ResizeObserver(()=>{const w=host.clientWidth,h=host.clientHeight;camera.aspect=w/h;camera.updateProjectionMatrix();renderer.setSize(w,h);}).observe(host);
+        })();
+        </script>
+        """
+        components.html(world_html, height=670, scrolling=False)
         try:
             profile = db.get_brainrot_profile(current_user)
             st.metric("🪙 המטבעות שלי", profile["coins"])
-            st.subheader("🏠 הבסיס שלי")
-            st.markdown("<div style='padding:18px;border-radius:14px;background:linear-gradient(120deg,#243b55,#141e30);color:white;text-align:center'><div style='font-size:42px'>🏠</div><b>בסיס האיסוף</b><div>היצורים והפריטים שאספת נשמרים בחשבון שלך</div></div>", unsafe_allow_html=True)
-            if st.button("🔎 חפש מטבעות באזור (+25)", use_container_width=True):
-                db.collect_brainrot_coins(current_user, 25)
-                st.success("מצאת 25 מטבעות!")
-                st.rerun()
             st.subheader("🎒 האוסף שלי")
             if profile["inventory"]:
                 for entry in profile["inventory"]:
                     item = db.BRAINROT_ITEMS.get(entry["item_key"], {"name": entry["item_key"]})
                     st.write("• " + item["name"])
             else:
-                st.info("האוסף שלך עדיין ריק. אסוף מטבעות וקנה את הפריט הראשון!")
-            st.subheader("🛒 חנות המטבעות")
-            coin_items = {"neon_frog": db.BRAINROT_ITEMS["neon_frog"], "golden_duck": db.BRAINROT_ITEMS["golden_duck"]}
-            for key, item in coin_items.items():
+                st.info("עדיין אין לך יצורים או פריטים באוסף.")
+            st.subheader("🛒 חנות העולם")
+            shop_items = {k:v for k,v in db.BRAINROT_ITEMS.items() if k in {"cosmic_cat","neon_frog","golden_duck"}}
+            for key, item in shop_items.items():
                 c1,c2 = st.columns([3,1])
                 c1.write(f"{item['name']} — {item['price']} מטבעות")
                 if c2.button("קנה", key=f"buy_creature_{key}"):
@@ -2290,19 +2383,22 @@ else:
                         st.rerun()
                     except ValueError as exc:
                         st.warning(str(exc))
+            if st.button("🪙 אסוף מטבעות (+25)", use_container_width=True):
+                db.collect_brainrot_coins(current_user, 25)
+                st.rerun()
             if is_admin:
                 st.divider()
-                st.subheader("🛠️ לוח מנהל — פריטים מיוחדים")
-                st.caption("פריטים שבמשחקים מסחריים עשויים לעלות Robux מוסתרים משחקנים רגילים. כאן המנהל יכול להעניק אותם בחינם.")
+                st.subheader("🛠️ לוח מנהל — הענקת פריטים")
+                st.caption("רק המנהל רואה את הפריטים המיוחדים ויכול להעניק אותם לשחקנים.")
                 players = db.list_brainrot_players()
                 item_names = {key: value["name"] for key,value in db.BRAINROT_ITEMS.items()}
-                for player in players:
+                for player_info in players:
                     with st.container(border=True):
-                        st.markdown(f"**👤 {player['display_name']}** · {player['items_count']} פריטים")
-                        chosen = st.selectbox("בחר פריט להענקה", list(item_names.keys()), format_func=lambda k: item_names[k], key=f"award_item_{player['id']}")
-                        if st.button("🎁 הענק", key=f"award_to_{player['id']}"):
-                            db.manager_award_brainrot_item(current_user, player["id"], chosen)
-                            st.success(f"הענקת {item_names[chosen]} ל־{player['display_name']}!")
+                        st.markdown(f"**👤 {player_info['display_name']}** · {player_info['items_count']} פריטים")
+                        chosen = st.selectbox("בחר פריט להענקה", list(item_names.keys()), format_func=lambda k: item_names[k], key=f"award_item_{player_info['id']}")
+                        if st.button("🎁 הענק", key=f"award_to_{player_info['id']}"):
+                            db.manager_award_brainrot_item(current_user, player_info["id"], chosen)
+                            st.success(f"הענקת {item_names[chosen]} ל־{player_info['display_name']}!")
                             st.rerun()
         except Exception:
             logger.exception("Creature game load failed")
