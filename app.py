@@ -521,10 +521,12 @@ def render_doodle_jump():
         player.x+=player.vx;
         if(player.x>W)player.x=-player.w;if(player.x+player.w<0)player.x=W;
         if(jet>0){player.vy=-12.5;jet--;}else if(hat>0){player.vy=Math.min(player.vy,.4);hat--;}else{player.vy+=.34;}player.y+=player.vy;
-        if(player.vy>0){
+        platforms.forEach(p=>{if(p.type==='moving'){p.x+=p.dx;if(p.x<0||p.x+p.w>W)p.dx*=-1;}});
+        if(player.vy>0&&jet<=0&&hat<=0){
           for(const p of platforms){
-            if(oldBottom<=p.y+3 && player.y+player.h>=p.y && player.x+player.w>p.x && player.x<p.x+p.w){
-              player.vy=-10.5;break;
+            if(oldBottom<=p.y+3&&player.y+player.h>=p.y&&player.x+player.w>p.x&&player.x<p.x+p.w&&!p.used){
+              if(p.type==='break'){p.used=true;p.y=H+999;}else{player.vy=p.type==='spring'?-17:-10.5;}
+              break;
             }
           }
         }
