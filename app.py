@@ -2440,6 +2440,9 @@ else:
               <ellipse cx="105" cy="119" rx="11" ry="18" fill="{skin}" stroke="#9d6b54" stroke-opacity=".25" stroke-width="2"/>
               <ellipse cx="215" cy="119" rx="11" ry="18" fill="{skin}" stroke="#9d6b54" stroke-opacity=".25" stroke-width="2"/>
               <path d="M111 83 Q111 48 160 47 Q209 48 209 83 L207 137 Q202 178 160 183 Q118 178 113 137Z" fill="url(#skinShade)" stroke="#9d6b54" stroke-opacity=".25" stroke-width="1.5"/>
+              <!-- Explicit head shape: keep the full head visible above the neck and shirt -->
+              <ellipse cx="160" cy="113" rx="49" ry="66" fill="{skin}" stroke="#9d6b54" stroke-opacity=".35" stroke-width="2"/>
+              <path d="M113 100 Q119 53 160 53 Q201 53 207 100" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="3"/>
               {hair_svg}
               {brow_svg}
               {eye_svg}
