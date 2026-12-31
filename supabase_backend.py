@@ -989,3 +989,51 @@ def manager_award_brainrot_item(manager_email, target_user_id, item_key):
     if item_key not in BRAINROT_ITEMS:
         raise ValueError("Unknown game item")
     get_supabase().table("brainrot_inventory").insert({"user_id": target_user_id, "item_key": item_key}).execute()
+
+
+def get_brainrot_player_inventory(target_user_id):
+    """Return the public collectible list for a player's base."""
+    rows = _data(
+        get_supabase().table("brainrot_inventory")
+        .select("id,item_key,acquired_at")
+        .eq("user_id", target_user_id)
+        .order("acquired_at", desc=True)
+        .execute()
+    )
+    return rows
+
+
+def steal_brainrot_item(thief_email, target_user_id, inventory_id):
+    """Transfer one collectible from another player's inventory."""
+    thief_id = user_id_for_email(thief_email)
+    if not thief_id:
+        raise RuntimeError("User profile not found")
+    if thief_id == target_user_id:
+        raise ValueError("אי אפשר לגנוב מהבסיס של עצמך")
+    sb = get_supabase()
+    rows = _data(
+        sb.table("brainrot_inventory")
+        .select("id,item_key")
+        .eq("id", inventory_id)
+        .eq("user_id", target_user_id)
+        .limit(1)
+        .execute()
+    )
+    if not rows:
+        raise ValueError("היצור כבר לא נמצא בבסיס הזה")
+    collectible = rows[0]
+    deleted = _data(
+        sb.table("brainrot_inventory")
+        .delete()
+        .eq("id", inventory_id)
+        .eq("user_id", target_user_id)
+        .select("id")
+        .execute()
+    )
+    if not deleted:
+        raise RuntimeError("לא ניתן להעביר את היצור. נסה שוב.")
+    sb.table("brainrot_inventory").insert({
+        "user_id": thief_id,
+        "item_key": collectible["item_key"],
+    }).execute()
+    return collectible["item_key"]
