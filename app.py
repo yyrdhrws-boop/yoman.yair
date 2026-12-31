@@ -386,7 +386,6 @@ def render_guess_battle(current_user):
             #guess-battle .gb-logs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
             #guess-battle .gb-log{background:white;border:1px solid #e3e8f4;border-radius:12px;padding:10px;min-height:62px}
             #guess-battle .gb-log div{margin-top:6px}
-            #guess-battle #gbrst{width:100%;margin-top:12px;padding:13px;background:linear-gradient(135deg,#059669,#10b981);color:white;border:0;border-radius:12px;font-weight:bold;font-size:16px}
             @media(max-width:480px){#guess-battle{padding:9px}#guess-battle .gb-grid{gap:3px;padding:5px}#guess-battle .gb-grid button{font-size:10px;padding:6px 0}#guess-battle .gb-logs{gap:6px}#guess-battle .gb-log{font-size:13px;padding:7px}}
           </style>
           <div class="gb-score"><div class="gb-player">🧑 אתה<b id="gbs">0</b></div><div class="gb-player">🤖 הבוט<b id="gbb">0</b></div></div>
@@ -395,18 +394,17 @@ def render_guess_battle(current_user):
           <div class="gb-entry"><input id="gbi" type="number" min="1" max="100" placeholder="הקלד מספר"><button id="gbgo" class="gb-primary">נחש!</button></div>
           <div id="gbgrid" class="gb-grid"></div>
           <div class="gb-logs"><div class="gb-log"><b>🧑 הניחושים שלך</b><div id="gbpl"></div></div><div class="gb-log"><b>🤖 ניחושי הבוט</b><div id="gbbl"></div></div></div>
-          <button id="gbrst" style="display:none">🔄 משחק חדש</button>
         </div>
         <script>
         (()=>{const $=id=>document.getElementById(id),grid=$('gbgrid'),input=$('gbi');let secret,lo,hi,turn,done,pw=0,bw=0;
         function chip(el,n,color){let s=document.createElement('span');s.textContent=n;s.style.cssText='display:inline-block;margin:3px;padding:3px 8px;border-radius:20px;background:'+color+';font-weight:bold';el.appendChild(s)}
         function draw(){grid.innerHTML='';for(let n=1;n<=100;n++){let c=document.createElement('button');c.textContent=n;c.disabled=done||!turn||n<lo||n>hi;c.style.cssText='padding:5px 0;border:1px solid #dce2ed;border-radius:5px;background:'+(c.disabled?'#e6e8ed':'white')+';font-size:11px';c.onclick=()=>{input.value=n;guess()};grid.appendChild(c)}$('gbr').textContent='טווח אפשרי: '+lo+' עד '+hi}
-        function start(){secret=Math.floor(Math.random()*100)+1;lo=1;hi=100;turn=true;done=false;$('gbpl').innerHTML='';$('gbbl').innerHTML='';$('gbm').textContent='התור שלך! בחר מספר';$('gbrst').style.display='none';input.disabled=false;$('gbgo').disabled=false;input.value='';draw()}
-        function end(w){done=true;if(w==='p'){pw++;$('gbs').textContent=pw;$('gbm').textContent='🏆 ניצחת! המספר הוא '+secret}else{bw++;$('gbb').textContent=bw;$('gbm').textContent='🤖 הבוט ניצח! המספר היה '+secret}$('gbrst').style.display='block';draw()}
+        function start(){secret=Math.floor(Math.random()*100)+1;lo=1;hi=100;turn=true;done=false;$('gbpl').innerHTML='';$('gbbl').innerHTML='';$('gbm').textContent='🎯 משחק חדש! התור שלך — בחר מספר';input.disabled=false;$('gbgo').disabled=false;input.value='';draw()}
+        function end(w){done=true;if(w==='p'){pw++;$('gbs').textContent=pw;$('gbm').textContent='🏆 ניצחת! המספר הוא '+secret+' — המשחק הבא מתחיל בעוד רגע…'}else{bw++;$('gbb').textContent=bw;$('gbm').textContent='🤖 הבוט ניצח! המספר היה '+secret+' — המשחק הבא מתחיל בעוד רגע…'}draw();setTimeout(start,1800)}
         function narrow(n){if(n<secret)lo=n+1;else hi=n-1;draw()}
         function guess(){if(done||!turn)return;let n=Number(input.value);if(!Number.isInteger(n)||n<lo||n>hi){$('gbm').textContent='בחר מספר בין '+lo+' ל־'+hi;return}chip($('gbpl'),n,'#dbeafe');input.value='';if(n===secret){end('p');return}narrow(n);$('gbm').textContent=n<secret?'📉 נמוך מדי!':'📈 גבוה מדי!';turn=false;input.disabled=true;$('gbgo').disabled=true;$('gbm').textContent='🤖 הבוט חושב על הניחוש שלו…';draw();setTimeout(bot,1200)}
         function bot(){if(done)return;let n=Math.floor((lo+hi)/2);chip($('gbbl'),n,'#f3e8ff');if(n===secret){end('b');return}narrow(n);$('gbm').textContent='התור שלך! הבוט ניחש '+n+' — '+(n<secret?'נמוך מדי':'גבוה מדי');turn=true;input.disabled=false;$('gbgo').disabled=false;draw()}
-        $('gbgo').onclick=guess;input.addEventListener('keydown',e=>{if(e.key==='Enter')guess()});$('gbrst').onclick=start;start()})();
+        $('gbgo').onclick=guess;input.addEventListener('keydown',e=>{if(e.key==='Enter')guess()});start()})();
         </script>"""
         components.html(html, height=650, scrolling=True)
         return
