@@ -759,7 +759,7 @@ def set_duel_searching(email, searching=True):
     if searching:
         rows = _data(get_supabase().table("profiles").select("full_name,email").eq("id", uid).limit(1).execute())
         profile = rows[0] if rows else {}
-        table.upsert({"user_id": uid, "display_name": profile.get("full_name") or profile.get("email") or email, "status": "searching"}, on_conflict="user_id").execute()
+        table.upsert({"user_id": uid, "display_name": profile.get("full_name") or profile.get("email") or email, "status": "searching", "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat()}, on_conflict="user_id").execute()
     else:
         table.delete().eq("user_id", uid).execute()
 
@@ -808,7 +808,7 @@ def respond_duel_request(email, request_id, accept):
 
 def get_active_duel(email):
     uid = user_id_for_email(email)
-    rows = _data(get_supabase().table("number_duel_games").select("*").or_(f"player1_id.eq.{uid},player2_id.eq.{uid}").in_("status", ["playing", "finished"]).order("created_at", desc=True).limit(1).execute())
+    rows = _data(get_supabase().table("number_duel_games").select("*").or_(f"player1_id.eq.{uid},player2_id.eq.{uid}").eq("status", "playing").order("created_at", desc=True).limit(1).execute())
     if not rows:
         return None
     game = rows[0]
