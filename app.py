@@ -565,7 +565,7 @@ def render_doodle_jump():
 
 
 @st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
-def render_build_game():
+def render_build_game(current_user):
     st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
     game_html = r"""
     <div id="voxel-shell" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
@@ -1173,7 +1173,7 @@ def render_schedule_chat(current_user):
             st.session_state.messages.append({"role": "assistant", "content": "🧱 פותח את עולם הבנייה בתלת־ממד!"})
             with st.chat_message("assistant"):
                 st.markdown("🧱 פותח את עולם הבנייה בתלת־ממד!")
-            render_build_game()
+            render_build_game(current_user)
         else:
             if "מה יש" in clean_prompt or "?" in clean_prompt:
                 response = check_schedule(current_user, clean_prompt)
@@ -1605,7 +1605,21 @@ def render_snake_game():
 
 
 @st.dialog("🧱 עולם הבנייה בתלת־ממד", width="large")
-def render_build_game():
+def render_build_game(current_user):
+    try:
+        saved_avatar = db.get_avatar(current_user) or {}
+        saved_style = saved_avatar.get("style") or {}
+    except Exception:
+        logger.exception("Could not load avatar for build world")
+        saved_avatar, saved_style = {}, {}
+    shirt_colors = {"חולצת טי אדומה":"#e34d4d","חולצת טי כחולה":"#2878d0","חולצת פסים":"#f1f3f7","חולצת כדורגל":"#278b55","קפוצ׳ון סגול":"#8054c7","חולצת חלל":"#202b55","חולצת זהב":"#e0ad2e","חולצת שחורה":"#242832","חולצת ורודה":"#e77bb6"}
+    pants_colors = {"ג׳ינס כחול":"#315a9b","מכנס שחור":"#252936","מכנס לבן":"#e9edf2","מכנס אדום":"#a9323b","מכנס ירוק":"#39734b"}
+    shoe_colors = {"נעליים שחורות":"#252525","נעליים לבנות":"#f5f5f5","נעליים אדומות":"#d64242","נעליים כחולות":"#3478d4"}
+    hair_ids = {"ללא שיער":"none","קצר שחור":"short_black","קצר חום":"short_brown","בלונדיני":"blond","קוצים":"spiky","ארוך סגול":"long_purple","אדום":"red"}
+    hat_ids = {"ללא כובע":"none","כובע מצחייה":"cap","כתר":"crown","כובע קסמים":"wizard"}
+    eye_ids = {"עיניים רגילות":"normal","עיניים גדולות":"big","עיניים שמחות":"happy","עין אחת עצומה":"wink"}
+    accessory_ids = {"ללא אביזר":"none","משקפי שמש":"glasses","משקפיים":"spectacles","הילה":"halo"}
+    avatar_config = {"skin":saved_avatar.get("color","#f4c7a1"),"shirt":shirt_colors.get(saved_style.get("shirt"),"#2878d0"),"pants":pants_colors.get(saved_style.get("pants"),"#263b70"),"shoes":shoe_colors.get(saved_style.get("shoes"),"#252525"),"hair":hair_ids.get(saved_style.get("hair"),"short_black"),"hat":hat_ids.get(saved_style.get("hat"),"none"),"eyes":eye_ids.get(saved_style.get("eyes"),"normal"),"accessory":accessory_ids.get(saved_style.get("accessory"),"none")}
     st.caption("גרור את העכבר בתוך העולם כדי להסתכל לצדדים ולמעלה/למטה. לחיצה קצרה מוסיפה בלוק, לחיצה ימנית מסירה. תנועה: החיצים או W/A/S/D, קפיצה: רווח.")
     game_html = r"""
     <div id="voxel-shell" style="font-family:Arial,sans-serif;color:#17202a;text-align:center">
@@ -1829,6 +1843,7 @@ def render_build_game():
     })();
     </script>
     """
+    game_html = game_html.replace("__AVATAR_STYLE__", json.dumps(avatar_config))
     components.html(game_html, height=650, scrolling=False)
 
 def render_schedule_chat(current_user):
@@ -1853,7 +1868,7 @@ def render_schedule_chat(current_user):
             st.session_state.messages.append({"role": "assistant", "content": "🧱 פותח את עולם הבנייה בתלת־ממד!"})
             with st.chat_message("assistant"):
                 st.markdown("🧱 פותח את עולם הבנייה בתלת־ממד!")
-            render_build_game()
+            render_build_game(current_user)
         else:
             if "מה יש" in clean_prompt or "?" in clean_prompt:
                 response = check_schedule(current_user, clean_prompt)
@@ -2613,7 +2628,7 @@ else:
                 render_snake_game()
         with game_build:
             if st.button("🧱 עולם הבנייה", use_container_width=True, type="primary"):
-                render_build_game()
+                render_build_game(current_user)
         with game_doodle:
             if st.button("🟢 דודל ג'מפ", use_container_width=True, type="primary"):
                 render_doodle_jump()
