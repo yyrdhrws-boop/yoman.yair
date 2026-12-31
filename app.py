@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
+game_score_listener = components.declare_component("yoman_game_score_listener", path="components/game_score_listener")
 import supabase_backend as db
 
 logging.basicConfig(level=logging.INFO)
@@ -294,7 +295,7 @@ def render_snake_game():
     </div>
     <script>
     (() => {
-      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
+      function saveGameResult(game,score,outcome){try{window.parent.postMessage({type:'yoman_game_result',game:game,score:Number(score||0),outcome:outcome||null,nonce:String(Date.now())},'*')}catch(e){console.error('Could not send game result',e)}}
       const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
       const startBtn=document.getElementById('start'),cell=20,count=20;
@@ -397,7 +398,7 @@ def render_guess_battle(current_user):
           <div class="gb-logs"><div class="gb-log"><b>🧑 הניחושים שלך</b><div id="gbpl"></div></div><div class="gb-log"><b>🤖 ניחושי הבוט</b><div id="gbbl"></div></div></div>
         </div>
         <script>
-        (()=>{const saveGameResult=(game,score,outcome)=>{try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}};const $=id=>document.getElementById(id),grid=$('gbgrid'),input=$('gbi');let secret,lo,hi,turn,done,pw=0,bw=0;
+        (()=>{const saveGameResult=(game,score,outcome)=>{try{window.parent.postMessage({type:'yoman_game_result',game:game,score:Number(score||0),outcome:outcome||null,nonce:String(Date.now())},'*')}catch(e){console.error('Could not send game result',e)}};const $=id=>document.getElementById(id),grid=$('gbgrid'),input=$('gbi');let secret,lo,hi,turn,done,pw=0,bw=0;
         function chip(el,n,color){let s=document.createElement('span');s.textContent=n;s.style.cssText='display:inline-block;margin:3px;padding:3px 8px;border-radius:20px;background:'+color+';font-weight:bold';el.appendChild(s)}
         function draw(){grid.innerHTML='';for(let n=lo;n<=hi;n++){let c=document.createElement('button');c.textContent=n;c.disabled=done||!turn;c.style.cssText='padding:5px 0;border:1px solid #dce2ed;border-radius:5px;background:white;font-size:11px';c.onclick=()=>{c.style.background='#22c55e';c.style.color='white';c.style.borderColor='#16a34a';input.value=n;setTimeout(guess,120)};grid.appendChild(c)}$('gbr').textContent='טווח אפשרי: '+lo+' עד '+hi}
         function start(){secret=Math.floor(Math.random()*100)+1;lo=1;hi=100;turn=true;done=false;$('gbpl').innerHTML='';$('gbbl').innerHTML='';$('gbm').textContent='🎯 משחק חדש! התור שלך — בחר מספר';input.disabled=false;$('gbgo').disabled=false;input.value='';draw()}
@@ -485,7 +486,7 @@ def render_doodle_jump():
     </div>
     <script>
     (() => {
-      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
+      function saveGameResult(game,score,outcome){try{window.parent.postMessage({type:'yoman_game_result',game:game,score:Number(score||0),outcome:outcome||null,nonce:String(Date.now())},'*')}catch(e){console.error('Could not send game result',e)}}
       const canvas=document.getElementById('doodle-board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('dj-score'),bestEl=document.getElementById('dj-best'),statusEl=document.getElementById('dj-status');
       const W=480,H=600;
@@ -1527,7 +1528,7 @@ def render_snake_game():
     </div>
     <script>
     (() => {
-      function saveGameResult(game,score,outcome){try{const p=window.parent;const u=new URL(p.location.href);u.searchParams.set('game_result',game);u.searchParams.set('game_score',String(score||0));if(outcome)u.searchParams.set('game_outcome',outcome);else u.searchParams.delete('game_outcome');u.searchParams.set('game_nonce',String(Date.now()));p.history.replaceState(null,'',u.toString());p.location.reload()}catch(e){console.error('Could not save game result',e)}}
+      function saveGameResult(game,score,outcome){try{window.parent.postMessage({type:'yoman_game_result',game:game,score:Number(score||0),outcome:outcome||null,nonce:String(Date.now())},'*')}catch(e){console.error('Could not send game result',e)}}
       const canvas=document.getElementById('board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('score'),statusEl=document.getElementById('status');
       const startBtn=document.getElementById('start'),cell=20,count=20;
@@ -2169,23 +2170,6 @@ elif st.session_state.logged_in_user is None:
                     st.error("לא ניתן להשלים את בקשת שחזור הסיסמה כרגע. נסה שוב מאוחר יותר.")
 else:
     current_user = st.session_state.logged_in_user
-    try:
-        params = st.query_params
-        game_result = params.get("game_result")
-        if game_result:
-            db.record_game_result(
-                current_user,
-                game_result,
-                score=int(params.get("game_score", "0") or 0),
-                outcome=params.get("game_outcome"),
-            )
-            for param_name in ("game_result", "game_score", "game_outcome", "game_nonce"):
-                if param_name in st.query_params:
-                    del st.query_params[param_name]
-            st.toast("השיא והתוצאה נשמרו בהצלחה! 🏆")
-    except Exception:
-        logger.exception("Could not save game result")
-        st.warning("לא הצלחנו לשמור את תוצאת המשחק. נסה שוב.")
     is_admin = is_user_admin(current_user)
 
     # Run the global expired-event cleanup once when a manager enters the app.
@@ -2307,6 +2291,22 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎮 אזור המשחקים")
+        score_event = game_score_listener(default=None, key="game_score_listener")
+        if score_event:
+            event_nonce = str(score_event.get("nonce", ""))
+            if event_nonce and st.session_state.get("last_game_score_nonce") != event_nonce:
+                try:
+                    db.record_game_result(
+                        current_user,
+                        score_event.get("game"),
+                        score=int(score_event.get("score", 0) or 0),
+                        outcome=score_event.get("outcome"),
+                    )
+                    st.session_state.last_game_score_nonce = event_nonce
+                    st.toast("השיא והתוצאה נשמרו בהצלחה! 🏆")
+                except Exception:
+                    logger.exception("Could not save game result event")
+                    st.warning("לא הצלחנו לשמור את תוצאת המשחק.")
         try:
             game_stats = db.get_game_stats(current_user)
             labels = [
