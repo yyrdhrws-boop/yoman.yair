@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   CalendarDays, Gamepad2, MessageCircle, Globe2, UserRound,
-  Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck
+  Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck, Save, UserRound, Mail, KeyRound, LogOut
 } from "lucide-react";
 
 const sections = [
@@ -23,6 +23,9 @@ const descriptions = {
 
 function App({ currentUser, onSignOut }) {
   const [active, setActive] = useState("home");
+  const [profileName, setProfileName] = useState(currentUser?.user_metadata?.full_name || currentUser?.user_metadata?.name || "");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileMessage, setProfileMessage] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
@@ -120,7 +123,45 @@ function App({ currentUser, onSignOut }) {
           <div className="page-content subpage">
             <button className="back-link" onClick={() => go("home")}><ChevronLeft size={17} /> חזרה למסך הראשי</button>
             <div className="subpage-heading"><div className="large-feature-icon"><ActiveIcon size={28} /></div><div><span className="eyebrow">המרחב האישי שלך</span><h1>{descriptions[active]?.[0]}</h1><p>{descriptions[active]?.[1]}</p></div></div>
+            {active === "profile" ? (
+              <section className="profile-layout" dir="rtl">
+                <div className="profile-card">
+                  <div className="profile-avatar-large">{(profileName || currentUser?.email || "א").slice(0, 1).toUpperCase()}</div>
+                  <h2>{profileName.trim() || "הפרופיל שלי"}</h2>
+                  <p>פרטי החשבון שלך</p>
+                  <div className="profile-detail"><Mail size={17}/><div><span>כתובת אימייל</span><strong>{currentUser?.email || "לא זמינה"}</strong></div></div>
+                  <div className="profile-detail"><ShieldCheck size={17}/><div><span>מצב החשבון</span><strong>מחובר ומאומת</strong></div></div>
+                </div>
+                <div className="profile-card profile-edit-card">
+                  <span className="eyebrow"><UserRound size={15}/> הגדרות אישיות</span>
+                  <h2>עריכת הפרופיל</h2>
+                  <label className="profile-label" htmlFor="profile-name">השם שיוצג באפליקציה</label>
+                  <input id="profile-name" className="profile-input" value={profileName} maxLength={60} onChange={(e) => setProfileName(e.target.value)} placeholder="איך להציג את השם שלך?"/>
+                  <button className="primary-button profile-save" disabled={profileBusy || !profileName.trim()} onClick={async () => {
+                    setProfileBusy(true); setProfileMessage("");
+                    const { supabase } = await import("./supabase.js");
+                    const { error } = await supabase.auth.updateUser({ data: { full_name: profileName.trim(), name: profileName.trim() } });
+                    setProfileBusy(false);
+                    setProfileMessage(error ? "לא הצלחנו לשמור את השם. נסה שוב." : "השם עודכן בהצלחה.");
+                  }}><Save size={16}/>{profileBusy ? "שומרים…" : "שמירת שינויים"}</button>
+                  {profileMessage && <p className="profile-feedback" role="status">{profileMessage}</p>}
+                  <div className="profile-divider"/>
+                  <h3>אבטחת החשבון</h3>
+                  <p className="profile-help">אפשר לשלוח לכתובת האימייל שלך קישור מאובטח לאיפוס הסיסמה.</p>
+                  <button className="secondary-button" onClick={async () => {
+                    setProfileBusy(true); setProfileMessage("");
+                    const { supabase } = await import("./supabase.js");
+                    const { error } = await supabase.auth.resetPasswordForEmail(currentUser.email, { redirectTo: window.location.origin });
+                    setProfileBusy(false);
+                    setProfileMessage(error ? "לא ניתן לשלוח קישור לאיפוס כרגע." : "נשלח קישור לאיפוס סיסמה, אם כתובת האימייל זמינה במערכת.");
+                  }} disabled={profileBusy}><KeyRound size={16}/> שליחת קישור לאיפוס סיסמה</button>
+                  <button className="profile-logout" onClick={onSignOut}><LogOut size={16}/> יציאה מהחשבון</button>
+                </div>
+                <div className="profile-note"><ShieldCheck size={17}/> השם נשמר בפרטי המשתמש המאובטחים של Supabase. חיבור תמונת הדמות והנתונים המלאים מהיומן הישן ייעשה בשלב הבא, לאחר הגדרת הרשאות בטוחות למסד הנתונים.</div>
+              </section>
+            ) : (
             <div className="coming-soon"><div className="coming-icon"><Sparkles size={26} /></div><h2>מכינים את האזור הזה עבורך</h2><p>זהו שלד הממשק החדש. בשלב הבא נחבר לכאן את הנתונים והפעולות מהמערכת הקיימת.</p><button className="primary-button" onClick={() => go("home")}>חזרה למסך הראשי <ChevronLeft size={17} /></button></div>
+            )}
           </div>
         )}
       </main>
