@@ -2222,6 +2222,91 @@ else:
             if st.button("💬 צ'אט", use_container_width=True, type="primary"):
                 st.session_state.app_section = "chat"
                 st.rerun()
+        avatar_col, creature_col = st.columns(2)
+        with avatar_col:
+            if st.button("🎨 עיצוב דמות", use_container_width=True):
+                st.session_state.app_section = "avatar"
+                st.rerun()
+        with creature_col:
+            if st.button("🧠 עולם היצורים", use_container_width=True):
+                st.session_state.app_section = "creature_game"
+                st.rerun()
+
+    elif st.session_state.app_section == "avatar":
+        if st.button("⬅️ חזרה למסך הבית"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        st.header("🎨 עיצוב הדמות שלי")
+        try:
+            avatar = db.get_avatar(current_user)
+            color_options = {"ירוק": "#55c96b", "כחול": "#438ee8", "סגול": "#9b65d6", "אדום": "#e45d5d", "זהב": "#e6b83e", "ורוד": "#ef83bd"}
+            color_names = list(color_options.keys())
+            current_color_name = next((n for n,c in color_options.items() if c == avatar.get("color")), "ירוק")
+            accessory_options = {"ללא": "none", "כתר 👑": "crown", "משקפי שמש 🕶️": "glasses", "כובע 🎩": "hat", "הילה ✨": "halo"}
+            current_accessory_name = next((n for n,v in accessory_options.items() if v == avatar.get("accessory")), "ללא")
+            with st.form("avatar_customization_form"):
+                color_name = st.selectbox("צבע הדמות", color_names, index=color_names.index(current_color_name))
+                accessory_name = st.selectbox("אביזר", list(accessory_options.keys()), index=list(accessory_options.keys()).index(current_accessory_name))
+                st.markdown(f"<div style='margin:18px auto;padding:20px;width:150px;border-radius:18px;background:{color_options[color_name]};text-align:center;font-size:52px'>🧍<div style='font-size:24px'>{accessory_name}</div></div>", unsafe_allow_html=True)
+                if st.form_submit_button("💾 שמור עיצוב", use_container_width=True):
+                    db.save_avatar(current_user, color_options[color_name], accessory_options[accessory_name])
+                    st.success("העיצוב נשמר!")
+                    st.rerun()
+        except Exception:
+            logger.exception("Could not load or save avatar")
+            st.error("לא ניתן לטעון או לשמור את עיצוב הדמות כרגע.")
+
+    elif st.session_state.app_section == "creature_game":
+        if st.button("⬅️ חזרה למסך הבית"):
+            st.session_state.app_section = "home"
+            st.rerun()
+        st.header("🧠 עולם היצורים")
+        st.caption("משחק מקורי: אסוף יצורים, הרחב את האוסף שלך, קנה פריטים במטבעות והענק מתנות לחברים.")
+        try:
+            profile = db.get_brainrot_profile(current_user)
+            st.metric("🪙 המטבעות שלי", profile["coins"])
+            st.subheader("🏠 הבסיס שלי")
+            st.markdown("<div style='padding:18px;border-radius:14px;background:linear-gradient(120deg,#243b55,#141e30);color:white;text-align:center'><div style='font-size:42px'>🏠</div><b>בסיס האיסוף</b><div>היצורים והפריטים שאספת נשמרים בחשבון שלך</div></div>", unsafe_allow_html=True)
+            if st.button("🔎 חפש מטבעות באזור (+25)", use_container_width=True):
+                db.collect_brainrot_coins(current_user, 25)
+                st.success("מצאת 25 מטבעות!")
+                st.rerun()
+            st.subheader("🎒 האוסף שלי")
+            if profile["inventory"]:
+                for entry in profile["inventory"]:
+                    item = db.BRAINROT_ITEMS.get(entry["item_key"], {"name": entry["item_key"]})
+                    st.write("• " + item["name"])
+            else:
+                st.info("האוסף שלך עדיין ריק. אסוף מטבעות וקנה את הפריט הראשון!")
+            st.subheader("🛒 חנות המטבעות")
+            coin_items = {"neon_frog": db.BRAINROT_ITEMS["neon_frog"], "golden_duck": db.BRAINROT_ITEMS["golden_duck"]}
+            for key, item in coin_items.items():
+                c1,c2 = st.columns([3,1])
+                c1.write(f"{item['name']} — {item['price']} מטבעות")
+                if c2.button("קנה", key=f"buy_creature_{key}"):
+                    try:
+                        db.buy_brainrot_item(current_user, key)
+                        st.success("הפריט נוסף לאוסף!")
+                        st.rerun()
+                    except ValueError as exc:
+                        st.warning(str(exc))
+            if is_admin:
+                st.divider()
+                st.subheader("🛠️ לוח מנהל — פריטים מיוחדים")
+                st.caption("פריטים שבמשחקים מסחריים עשויים לעלות Robux מוסתרים משחקנים רגילים. כאן המנהל יכול להעניק אותם בחינם.")
+                players = db.list_brainrot_players()
+                item_names = {key: value["name"] for key,value in db.BRAINROT_ITEMS.items()}
+                for player in players:
+                    with st.container(border=True):
+                        st.markdown(f"**👤 {player['display_name']}** · {player['items_count']} פריטים")
+                        chosen = st.selectbox("בחר פריט להענקה", list(item_names.keys()), format_func=lambda k: item_names[k], key=f"award_item_{player['id']}")
+                        if st.button("🎁 הענק", key=f"award_to_{player['id']}"):
+                            db.manager_award_brainrot_item(current_user, player["id"], chosen)
+                            st.success(f"הענקת {item_names[chosen]} ל־{player['display_name']}!")
+                            st.rerun()
+        except Exception:
+            logger.exception("Creature game load failed")
+            st.error("לא ניתן לטעון את עולם היצורים כרגע. ודא שהרצת את קובץ ה־SQL החדש.");
 
     elif st.session_state.app_section == "chat":
         if st.button("⬅️ חזרה לבחירה"):
