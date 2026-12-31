@@ -21,7 +21,7 @@ const descriptions = {
   profile: ["הפרופיל שלי", "כאן יהיו פרטי החשבון והגדרות המשתמש."]
 };
 
-function App() {
+function App({ currentUser, onSignOut }) {
   const [active, setActive] = useState("home");
   const [menuOpen, setMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -80,7 +80,7 @@ function App() {
           <div className="top-actions">
             {installPrompt && <button className="install-button" onClick={install}>התקנת האפליקציה</button>}
             <button className="icon-button notification" aria-label="התראות"><Bell size={19} /></button>
-            <div className="avatar">א</div>
+            <div className="user-chip"><div className="avatar">{(currentUser?.email || "א").slice(0,1).toUpperCase()}</div><button className="signout-button" onClick={onSignOut}>יציאה</button></div>
           </div>
         </header>
 
