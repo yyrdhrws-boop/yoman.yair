@@ -467,8 +467,27 @@ def load_recurring_events(email, day_name, day_number):
         .execute()
     )
     result = []
+    hebrew_days = {
+        0: {"שני", "יום שני", "בשני", "ביום שני"},
+        1: {"שלישי", "יום שלישי", "בשלישי", "ביום שלישי"},
+        2: {"רביעי", "יום רביעי", "ברביעי", "ביום רביעי"},
+        3: {"חמישי", "יום חמישי", "בחמישי", "ביום חמישי"},
+        4: {"שישי", "יום שישי", "בשישי", "ביום שישי"},
+        5: {"שבת", "יום שבת", "בשבת", "ביום שבת"},
+        6: {"ראשון", "יום ראשון", "בראשון", "ביום ראשון"},
+    }
+    english_days = {
+        0: {"monday"}, 1: {"tuesday"}, 2: {"wednesday"},
+        3: {"thursday"}, 4: {"friday"}, 5: {"saturday"}, 6: {"sunday"},
+    }
+    accepted = {str(day_number), str(day_number + 1), str(day_name).strip().lower()}
+    accepted.update(value.lower() for value in hebrew_days.get(day_number, set()))
+    accepted.update(english_days.get(day_number, set()))
     for row in rows:
-        if str(row["day"]).strip() in {str(day_number), day_name}:
+        stored_day = str(row.get("day", "")).strip().lower()
+        # Support older rows saved as a weekday name, a full Hebrew phrase,
+        # an English weekday, or a numeric weekday (0-6 / 1-7).
+        if stored_day in accepted:
             result.append({
                 "time": str(row["event_time"])[:5],
                 "description": row["description"],
