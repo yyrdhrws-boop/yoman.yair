@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   CalendarDays, Gamepad2, MessageCircle, Globe2, UserRound,
-  Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck, Save, UserRound, Mail, KeyRound, LogOut
+  Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck, Save, Mail, KeyRound, LogOut
 } from "lucide-react";
 
 const sections = [
@@ -157,7 +157,7 @@ function App({ currentUser, onSignOut }) {
                   }} disabled={profileBusy}><KeyRound size={16}/> שליחת קישור לאיפוס סיסמה</button>
                   <button className="profile-logout" onClick={onSignOut}><LogOut size={16}/> יציאה מהחשבון</button>
                 </div>
-                <div className="profile-note"><ShieldCheck size={17}/> השם נשמר בפרטי המשתמש המאובטחים של Supabase. חיבור תמונת הדמות והנתונים המלאים מהיומן הישן ייעשה בשלב הבא, לאחר הגדרת הרשאות בטוחות למסד הנתונים.</div>
+                <div className="profile-note"><ShieldCheck size={17}/> השם נשמר בפרטי החשבון של Supabase Auth. הוא עדיין לא מסונכרן עם שם הפרופיל ביומן הישן; חיבור הנתונים ותמונת הדמות ייעשה לאחר הגדרת הרשאות בטוחות למסד הנתונים.</div>
               </section>
             ) : (
             <div className="coming-soon"><div className="coming-icon"><Sparkles size={26} /></div><h2>מכינים את האזור הזה עבורך</h2><p>זהו שלד הממשק החדש. בשלב הבא נחבר לכאן את הנתונים והפעולות מהמערכת הקיימת.</p><button className="primary-button" onClick={() => go("home")}>חזרה למסך הראשי <ChevronLeft size={17} /></button></div>
