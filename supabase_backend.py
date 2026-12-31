@@ -838,6 +838,11 @@ def submit_duel_guess(email, game_id, guess):
     if guess == secret:
         guesses.append({"player_id": uid, "player_name": name, "guess": guess, "hint": "נכון!"})
         get_supabase().table("number_duel_games").update({"guesses": guesses, "status": "finished", "winner_id": uid}).eq("id", game_id).eq("turn_user_id", uid).execute()
+        opponent_id = game["player2_id"] if uid == game["player1_id"] else game["player1_id"]
+        opponent_profiles = _data(get_supabase().table("profiles").select("email").eq("id", opponent_id).limit(1).execute())
+        if opponent_profiles and opponent_profiles[0].get("email"):
+            record_game_result(email, "guess_battle", outcome="win")
+            record_game_result(opponent_profiles[0]["email"], "guess_battle", outcome="loss")
         return "won"
     if guess < secret:
         low, hint = guess + 1, "נמוך מדי"
