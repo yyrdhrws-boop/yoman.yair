@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+<script>
+(function () {
+  function streamlitMessage(type, fields) {
+    window.parent.postMessage(Object.assign({
+      isStreamlitMessage: true,
+      type: type
+    }, fields || {}), "*");
+  }
+
+  window.parent.addEventListener("message", function (event) {
+    const data = event.data || {};
+    if (data.type === "yoman_game_result") {
+      streamlitMessage("streamlit:setComponentValue", {
+        value: data,
+        dataType: "json"
+      });
+    }
+  });
+
+  streamlitMessage("streamlit:componentReady", { apiVersion: 1 });
+  streamlitMessage("streamlit:setFrameHeight", { height: 1 });
+})();
+</script>
+</body>
+</html>
