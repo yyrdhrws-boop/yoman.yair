@@ -623,9 +623,14 @@ def render_build_game(current_user):
       clearWorld();
       // Block-built Roblox-style player avatar.
       const player=new THREE.Group();scene.add(player);
-      const skin=new THREE.MeshLambertMaterial({color:0xf2bd91});
-      const shirt=new THREE.MeshLambertMaterial({color:0x2878d0});
-      const pants=new THREE.MeshLambertMaterial({color:0x263b70});
+      const avatarStyle=__AVATAR_STYLE__;
+      const skin=new THREE.MeshLambertMaterial({color:avatarStyle.skin});
+      const shirt=new THREE.MeshLambertMaterial({color:avatarStyle.shirt});
+      const pants=new THREE.MeshLambertMaterial({color:avatarStyle.pants});
+      const shoeMat=new THREE.MeshLambertMaterial({color:avatarStyle.shoes});
+      const hairColors={short_black:0x202027,short_brown:0x65432d,blond:0xe7c45b,spiky:0x202027,long_purple:0x7546a8,red:0xb83232};
+      const hairMat=new THREE.MeshLambertMaterial({color:hairColors[avatarStyle.hair]||0x202027});
+      const hatMat=new THREE.MeshLambertMaterial({color:avatarStyle.hat==='crown'?0xf2c232:avatarStyle.hat==='wizard'?0x523e91:0xd34b3e});
       const avatarParts=[];
       function avatarBox(w,h,d,mat,x,y,z,limb=false){
         const pivot=new THREE.Group();pivot.position.set(x,y,z);player.add(pivot);
@@ -638,6 +643,19 @@ def render_build_game(current_user):
       avatarBox(.28,.85,.3,skin,.52,1.55,0,true);
       avatarBox(.32,.9,.34,pants,-.2,.9,0,true);
       avatarBox(.32,.9,.34,pants,.2,.9,0,true);
+      avatarBox(.36,.2,.42,shoeMat,-.2,.42,.035);avatarBox(.36,.2,.42,shoeMat,.2,.42,.035);
+      if(avatarStyle.hair!=='none'){
+        if(avatarStyle.hair==='spiky'){for(let i=-2;i<=2;i++){const q=new THREE.Mesh(new THREE.ConeGeometry(.13,.38,4),hairMat);q.position.set(i*.13,2.34,0);player.add(q);}avatarBox(.58,.16,.57,hairMat,0,2.25,0);}
+        else if(avatarStyle.hair==='long_purple'){avatarBox(.62,.18,.6,hairMat,0,2.27,0);avatarBox(.13,.65,.18,hairMat,-.27,1.95,0);avatarBox(.13,.65,.18,hairMat,.27,1.95,0);}
+        else {avatarBox(.59,.18,.58,hairMat,0,2.27,0);avatarBox(.58,.12,.18,hairMat,0,2.18,-.2);}
+      }
+      if(avatarStyle.hat==='crown'){const b=new THREE.Mesh(new THREE.BoxGeometry(.62,.12,.58),hatMat);b.position.set(0,2.34,0);player.add(b);for(let i=-1;i<=1;i++){const q=new THREE.Mesh(new THREE.ConeGeometry(.11,.28,4),hatMat);q.position.set(i*.22,2.52,0);player.add(q);}}
+      else if(avatarStyle.hat==='cap'){avatarBox(.64,.13,.62,hatMat,0,2.31,0);avatarBox(.72,.07,.32,hatMat,0,2.25,.3);}
+      else if(avatarStyle.hat==='wizard'){const q=new THREE.Mesh(new THREE.ConeGeometry(.34,.78,5),hatMat);q.position.set(0,2.65,0);player.add(q);}
+      const eyeMat=new THREE.MeshLambertMaterial({color:avatarStyle.accessory==='glasses'?0x111827:0x24232a});
+      const eyeSize=avatarStyle.eyes==='big'?.075:.045;
+      for(const x of [-.13,.13]){const q=new THREE.Mesh(new THREE.SphereGeometry(eyeSize,8,8),eyeMat);q.position.set(x,2.02,.285);player.add(q);}
+      if(avatarStyle.accessory==='glasses'||avatarStyle.accessory==='spectacles'){const f=new THREE.MeshLambertMaterial({color:avatarStyle.accessory==='glasses'?0x17202a:0x555555});for(const x of [-.13,.13]){const q=new THREE.Mesh(new THREE.BoxGeometry(.2,.15,.035),f);q.position.set(x,2.02,.31);player.add(q);}const b=new THREE.Mesh(new THREE.BoxGeometry(.1,.035,.035),f);b.position.set(0,2.02,.31);player.add(b);}
       let playerX=0,playerZ=7,playerY=.05,vy=0,onGround=true;
       let yaw=0,pitch=-.18,cameraDistance=5;const keys={};
       function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
