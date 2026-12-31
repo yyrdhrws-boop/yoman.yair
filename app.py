@@ -460,9 +460,10 @@ def render_guess_battle(current_user):
                     db.create_duel_request(current_user, player["id"])
                     st.success("הבקשה נשלחה!")
                     st.rerun()
-    except Exception:
+    except Exception as exc:
         logger.exception("Number duel matchmaking failed")
-        st.error("לא ניתן להתחבר לחיפוש השחקנים. יש להריץ קודם את קובץ SQL של המשחק ב־Supabase.")
+        st.error("לא ניתן להתחבר לחיפוש השחקנים.")
+        st.caption(f"פרטי השגיאה: {type(exc).__name__}: {exc}")
 
 
 @st.dialog("🟢 דודל ג'מפ", width="large")
