@@ -2437,11 +2437,18 @@ else:
               <path d="M160 205 L160 343" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>
               {pattern_svg}
               <!-- face, ears and hair -->
-              <ellipse cx="105" cy="119" rx="10" ry="17" fill="{skin}"/><ellipse cx="215" cy="119" rx="10" ry="17" fill="{skin}"/>
-              <path d="M111 83 Q111 48 160 47 Q209 48 209 83 L207 137 Q202 178 160 183 Q118 178 113 137Z" fill="url(#skinShade)"/>
+              <ellipse cx="105" cy="119" rx="11" ry="18" fill="{skin}" stroke="#9d6b54" stroke-opacity=".25" stroke-width="2"/>
+              <ellipse cx="215" cy="119" rx="11" ry="18" fill="{skin}" stroke="#9d6b54" stroke-opacity=".25" stroke-width="2"/>
+              <path d="M111 83 Q111 48 160 47 Q209 48 209 83 L207 137 Q202 178 160 183 Q118 178 113 137Z" fill="url(#skinShade)" stroke="#9d6b54" stroke-opacity=".25" stroke-width="1.5"/>
               {hair_svg}
-              {brow_svg}{eye_svg}{mouth_svg}{face_accessory_svg}{hat_svg}
-              <path d="M149 141 Q160 146 171 141" stroke="#9d6353" stroke-opacity=".35" stroke-width="2" fill="none"/>
+              {brow_svg}
+              {eye_svg}
+              <path d="M157 132 Q151 143 155 148 Q160 152 165 147" stroke="#9d6353" stroke-opacity=".65" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+              <ellipse cx="132" cy="151" rx="9" ry="4" fill="#d97878" opacity=".18"/>
+              <ellipse cx="188" cy="151" rx="9" ry="4" fill="#d97878" opacity=".18"/>
+              {mouth_svg}
+              {face_accessory_svg}
+              {hat_svg}
             </g>
             <text x="160" y="522" text-anchor="middle" font-family="Arial" font-size="13" fill="#44546a">הדמות שלי</text>
             </svg>'''
