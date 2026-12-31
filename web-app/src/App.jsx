@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CalendarDays, Gamepad2, MessageCircle, Globe2, UserRound,
   Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck
@@ -26,10 +26,14 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState(null);
 
-  window.addEventListener("beforeinstallprompt", (event) => {
-    event.preventDefault();
-    setInstallPrompt(event);
-  }, { once: true });
+  useEffect(() => {
+    const handleInstallPrompt = (event) => {
+      event.preventDefault();
+      setInstallPrompt(event);
+    };
+    window.addEventListener("beforeinstallprompt", handleInstallPrompt);
+    return () => window.removeEventListener("beforeinstallprompt", handleInstallPrompt);
+  }, []);
 
   const go = (id) => {
     setActive(id);
