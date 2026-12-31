@@ -2301,7 +2301,7 @@ else:
             cube(scene,x+side*4.35,1.4,z,.3,2.8,8,mat(color));
             cube(scene,x,1.1,z,2.2,1.9,2.2,mat(0xf2f5ff));
             cube(scene,x,2.2,z,2.5,.18,2.5,mat(color));
-            label(i===0?'הבסיס שלך':'בסיס שחקן '+(i+1),x,z,color);
+            label(i===5?'הבסיס שלך':'בסיס שחקן '+(i+1),x,z,color);
           }
           // Decorative trees and lamps.
           for(let i=0;i<34;i++){
