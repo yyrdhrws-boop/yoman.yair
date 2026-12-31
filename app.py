@@ -2436,24 +2436,24 @@ else:
               <path d="M147 187 Q160 207 173 187" stroke="#333" stroke-opacity=".22" stroke-width="4" fill="none"/>
               <path d="M160 205 L160 343" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>
               {pattern_svg}
-              <!-- HEAD: draw a separate, unmistakable head silhouette on top of the body -->
-              <g id="avatar-head">
-                <ellipse cx="105" cy="119" rx="13" ry="20" fill="{skin}" stroke="#704936" stroke-width="2"/>
-                <ellipse cx="215" cy="119" rx="13" ry="20" fill="{skin}" stroke="#704936" stroke-width="2"/>
-                <path d="M103 112 Q103 43 160 42 Q217 43 217 112 L213 145 Q207 184 160 190 Q113 184 107 145Z"
-                      fill="{skin}" stroke="#704936" stroke-width="3"/>
-                <path d="M111 105 Q113 55 160 53 Q207 55 209 105" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4"/>
-                <path d="M119 163 Q160 190 201 163" fill="none" stroke="#704936" stroke-opacity=".22" stroke-width="2"/>
-                {hair_svg}
-                {brow_svg}
-                {eye_svg}
-                <path d="M157 132 Q151 143 155 148 Q160 152 165 147" stroke="#704936" stroke-width="2.5" fill="none" stroke-linecap="round"/>
-                <ellipse cx="132" cy="151" rx="10" ry="5" fill="#d97878" opacity=".25"/>
-                <ellipse cx="188" cy="151" rx="10" ry="5" fill="#d97878" opacity=".25"/>
-                {mouth_svg}
-                {face_accessory_svg}
-                {hat_svg}
-              </g>
+            </g>
+            <!-- Draw the head outside the body shadow group so it is always on top. -->
+            <g id="avatar-head">
+              <ellipse cx="105" cy="119" rx="13" ry="20" fill="{skin}" stroke="#704936" stroke-width="2"/>
+              <ellipse cx="215" cy="119" rx="13" ry="20" fill="{skin}" stroke="#704936" stroke-width="2"/>
+              <path d="M103 112 Q103 43 160 42 Q217 43 217 112 L213 145 Q207 184 160 190 Q113 184 107 145Z"
+                    fill="{skin}" stroke="#704936" stroke-width="3"/>
+              <path d="M111 105 Q113 55 160 53 Q207 55 209 105" fill="none" stroke="#fff" stroke-opacity=".28" stroke-width="4"/>
+              <path d="M119 163 Q160 190 201 163" fill="none" stroke="#704936" stroke-opacity=".22" stroke-width="2"/>
+              {hair_svg}
+              {brow_svg}
+              {eye_svg}
+              <path d="M157 132 Q151 143 155 148 Q160 152 165 147" stroke="#704936" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+              <ellipse cx="132" cy="151" rx="10" ry="5" fill="#d97878" opacity=".25"/>
+              <ellipse cx="188" cy="151" rx="10" ry="5" fill="#d97878" opacity=".25"/>
+              {mouth_svg}
+              {face_accessory_svg}
+              {hat_svg}
             </g>
             <text x="160" y="522" text-anchor="middle" font-family="Arial" font-size="13" fill="#44546a">הדמות שלי</text>
             </svg>'''
