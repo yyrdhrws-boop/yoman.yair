@@ -128,14 +128,17 @@ def parse_hebrew_datetime(text):
     elif "מחר" in text:
         target_date += timedelta(days=1)
     else:
+        # Do not use regex word boundaries for Hebrew weekday names.
+        # Hebrew forms such as "בשני", "יום שני" and "ביום שני" all
+        # contain the weekday name itself, so match the name directly.
+        normalized_query = clean_text(text)
         for day_name, day_num in DAYS_MAP.items():
-            # Hebrew letters are not word characters for Python's \b boundary.
-            # Match all common forms explicitly: "בשני", "יום שני", "ביום שני", or "שני".
-            day_pattern = rf'(?<![א-ת])(?:ביום\s+|יום\s+|ב)?{day_name}(?![א-ת])'
-            if re.search(day_pattern, text):
-                current_weekday = now.weekday()
-                days_ahead = (day_num - current_weekday) % 7
-                target_date += timedelta(days=days_ahead)
+            if day_name in normalized_query:
+                days_ahead = (day_num - now.weekday()) % 7
+                # "ביום שני הבא" means the following week's Monday when today is Monday.
+                if days_ahead == 0 and re.search(r'(?:הבא|הבאה)', normalized_query):
+                    days_ahead = 7
+                target_date = now.date() + timedelta(days=days_ahead)
                 break
 
     time_match = re.search(r'(\d{1,2}):(\d{2})', text)
