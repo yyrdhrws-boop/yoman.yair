@@ -2222,19 +2222,10 @@ else:
             if st.button("💬 צ'אט", use_container_width=True, type="primary"):
                 st.session_state.app_section = "chat"
                 st.rerun()
-        avatar_col, creature_col = st.columns(2)
-        with avatar_col:
-            if st.button("🎨 עיצוב דמות", use_container_width=True):
-                st.session_state.app_section = "avatar"
-                st.rerun()
-        with creature_col:
-            if st.button("🧠 עולם היצורים", use_container_width=True):
-                st.session_state.app_section = "creature_game"
-                st.rerun()
 
     elif st.session_state.app_section == "avatar":
-        if st.button("⬅️ חזרה למסך הבית"):
-            st.session_state.app_section = "home"
+        if st.button("⬅️ חזרה למשחקים"):
+            st.session_state.app_section = "games"
             st.rerun()
         st.header("🎨 עיצוב הדמות שלי")
         try:
@@ -2257,8 +2248,8 @@ else:
             st.error("לא ניתן לטעון או לשמור את עיצוב הדמות כרגע.")
 
     elif st.session_state.app_section == "creature_game":
-        if st.button("⬅️ חזרה למסך הבית"):
-            st.session_state.app_section = "home"
+        if st.button("⬅️ חזרה למשחקים"):
+            st.session_state.app_section = "games"
             st.rerun()
         st.header("🧠 עולם היצורים")
         st.caption("עולם תלת־ממדי מקורי: הסתובב עם WASD, הזז את העכבר כדי להסתכל, והתקרב למסלול היצורים.")
@@ -2506,6 +2497,21 @@ else:
             st.session_state.app_section = "home"
             st.rerun()
         st.header("🎮 אזור המשחקים")
+        st.markdown("### 🌍 משחקים חדשים")
+        creature_col, avatar_col = st.columns(2)
+        with creature_col:
+            st.markdown("**🧠 עולם היצורים**")
+            st.caption("עולם תלת־ממדי: מסוע יצורים, בסיסים, קנייה, איסוף מטבעות וגניבת פריטים.")
+            if st.button("▶️ שחק בעולם היצורים", key="open_creature_game", use_container_width=True, type="primary"):
+                st.session_state.app_section = "creature_game"
+                st.rerun()
+        with avatar_col:
+            st.markdown("**🎨 עיצוב דמות**")
+            st.caption("בחר צבע ואביזר לדמות שלך בעולם.")
+            if st.button("🎨 עצב את הדמות", key="open_avatar", use_container_width=True):
+                st.session_state.app_section = "avatar"
+                st.rerun()
+        st.divider()
         score_event = game_score_listener(default=None, key="game_score_listener")
         if score_event:
             event_nonce = str(score_event.get("nonce", ""))
