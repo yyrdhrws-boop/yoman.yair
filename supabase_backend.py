@@ -748,3 +748,102 @@ def complete_password_recovery(token_hash, new_password):
         "type": "recovery",
     })
     auth_client.auth.update_user({"password": new_password})
+
+
+# Online number-guessing matchmaking
+def set_duel_searching(email, searching=True):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    table = get_supabase().table("number_duel_presence")
+    if searching:
+        rows = _data(get_supabase().table("profiles").select("full_name,email").eq("id", uid).limit(1).execute())
+        profile = rows[0] if rows else {}
+        table.upsert({"user_id": uid, "display_name": profile.get("full_name") or profile.get("email") or email, "status": "searching"}, on_conflict="user_id").execute()
+    else:
+        table.delete().eq("user_id", uid).execute()
+
+
+def list_duel_players(email):
+    from datetime import datetime, timedelta, timezone
+    uid = user_id_for_email(email)
+    cutoff = (datetime.now(timezone.utc) - timedelta(seconds=120)).isoformat()
+    rows = _data(get_supabase().table("number_duel_presence").select("user_id,display_name").eq("status", "searching").gte("updated_at", cutoff).neq("user_id", uid).order("updated_at", desc=True).execute())
+    return [{"id": r["user_id"], "name": r.get("display_name") or "שחקן"} for r in rows]
+
+
+def create_duel_request(email, opponent_id):
+    uid = user_id_for_email(email)
+    if not uid or uid == opponent_id:
+        raise ValueError("Invalid opponent")
+    rows = _data(get_supabase().table("number_duel_requests").insert({"from_user_id": uid, "to_user_id": opponent_id, "status": "pending"}).select("id").execute())
+    return rows[0]["id"]
+
+
+def list_duel_requests(email):
+    uid = user_id_for_email(email)
+    rows = _data(get_supabase().table("number_duel_requests").select("id,from_user_id").eq("to_user_id", uid).eq("status", "pending").order("created_at", desc=True).execute())
+    result = []
+    for row in rows:
+        profiles = _data(get_supabase().table("profiles").select("full_name,email").eq("id", row["from_user_id"]).limit(1).execute())
+        p = profiles[0] if profiles else {}
+        result.append({"id": row["id"], "from_name": p.get("full_name") or p.get("email") or "שחקן"})
+    return result
+
+
+def respond_duel_request(email, request_id, accept):
+    uid = user_id_for_email(email)
+    rows = _data(get_supabase().table("number_duel_requests").select("id,from_user_id,to_user_id").eq("id", request_id).eq("to_user_id", uid).eq("status", "pending").limit(1).execute())
+    if not rows:
+        raise RuntimeError("Request is no longer pending")
+    req = rows[0]
+    if not accept:
+        get_supabase().table("number_duel_requests").update({"status": "rejected"}).eq("id", request_id).execute()
+        return None
+    import random
+    games = _data(get_supabase().table("number_duel_games").insert({"player1_id": req["from_user_id"], "player2_id": req["to_user_id"], "secret_number": random.randint(1, 100), "min_possible": 1, "max_possible": 100, "turn_user_id": req["from_user_id"], "guesses": [], "status": "playing"}).select("id").execute())
+    get_supabase().table("number_duel_requests").update({"status": "accepted", "game_id": games[0]["id"]}).eq("id", request_id).execute()
+    return games[0]["id"]
+
+
+def get_active_duel(email):
+    uid = user_id_for_email(email)
+    rows = _data(get_supabase().table("number_duel_games").select("*").or_(f"player1_id.eq.{uid},player2_id.eq.{uid}").in_("status", ["playing", "finished"]).order("created_at", desc=True).limit(1).execute())
+    if not rows:
+        return None
+    game = rows[0]
+    for key, pid in (("player1_name", game["player1_id"]), ("player2_name", game["player2_id"])):
+        profiles = _data(get_supabase().table("profiles").select("full_name,email").eq("id", pid).limit(1).execute())
+        p = profiles[0] if profiles else {}
+        game[key] = p.get("full_name") or p.get("email") or "שחקן"
+    return game
+
+
+def submit_duel_guess(email, game_id, guess):
+    uid = user_id_for_email(email)
+    rows = _data(get_supabase().table("number_duel_games").select("*").eq("id", game_id).eq("status", "playing").limit(1).execute())
+    if not rows:
+        raise RuntimeError("Game is not active")
+    game = rows[0]
+    if uid not in (game["player1_id"], game["player2_id"]) or game["turn_user_id"] != uid:
+        raise PermissionError("Not your turn")
+    low, high, secret = int(game["min_possible"]), int(game["max_possible"]), int(game["secret_number"])
+    guess = int(guess)
+    if not low <= guess <= high:
+        raise ValueError("Guess outside range")
+    guesses = list(game.get("guesses") or [])
+    profiles = _data(get_supabase().table("profiles").select("full_name,email").eq("id", uid).limit(1).execute())
+    p = profiles[0] if profiles else {}
+    name = p.get("full_name") or p.get("email") or "שחקן"
+    if guess == secret:
+        guesses.append({"player_id": uid, "player_name": name, "guess": guess, "hint": "נכון!"})
+        get_supabase().table("number_duel_games").update({"guesses": guesses, "status": "finished", "winner_id": uid}).eq("id", game_id).eq("turn_user_id", uid).execute()
+        return "won"
+    if guess < secret:
+        low, hint = guess + 1, "נמוך מדי"
+    else:
+        high, hint = guess - 1, "גבוה מדי"
+    guesses.append({"player_id": uid, "player_name": name, "guess": guess, "hint": hint})
+    opponent = game["player2_id"] if uid == game["player1_id"] else game["player1_id"]
+    get_supabase().table("number_duel_games").update({"guesses": guesses, "min_possible": low, "max_possible": high, "turn_user_id": opponent}).eq("id", game_id).eq("turn_user_id", uid).execute()
+    return "continue"
