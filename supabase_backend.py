@@ -920,8 +920,8 @@ def get_avatar(email):
     if rows:
         row = rows[0]
         style = row.get("avatar_style") or {}
-        return {"color": row.get("color", "#55c96b"), "accessory": row.get("accessory", "none"), **style}
-    return {"color": "#55c96b", "accessory": "none"}
+        return {"color": row.get("color", "#55c96b"), "accessory": row.get("accessory", "none"), "style": style, **style}
+    return {"color": "#55c96b", "accessory": "none", "style": {}}
 
 def save_avatar(email, color, accessory, style=None):
     uid = user_id_for_email(email)
