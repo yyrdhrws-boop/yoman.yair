@@ -2316,7 +2316,7 @@ else:
                             elif option_value == "spiky":
                                 visual = '<path d="M31 43 L25 16 45 28 49 3 62 27 78 4 79 29 99 18 89 49Z" fill="#27232a"/><ellipse cx="60" cy="57" rx="27" ry="34" fill="#e8b995"/>'
                         elif kind == "hat":
-                            hat_shapes = {"none":"","cap":'<path d="M25 48 Q29 13 60 13 Q91 13 95 48 L105 58 16 58Z" fill="#d34b3e"/>',"crown":'<path d="M25 56 L18 20 Q17 15 23 19 L43 39 56 8 Q60 1 64 8 L77 39 97 19 Q103 15 102 21 L95 56Z" fill="#f6c945" stroke="#9a6817" stroke-width="3" stroke-linejoin="round"/><path d="M24 56 Q60 64 96 56 L92 72 Q60 80 28 72Z" fill="#e3a923" stroke="#9a6817" stroke-width="2"/><circle cx="43" cy="52" r="3.5" fill="#4db6e8"/><circle cx="60" cy="45" r="4" fill="#e85d75"/><circle cx="77" cy="52" r="3.5" fill="#55b978"/>',"wizard":'<path d="M28 57 L60 3 92 57Z" fill="#523e91"/><ellipse cx="60" cy="57" rx="43" ry="8" fill="#d6b34e"/>'}
+                            hat_shapes = {"none":"","cap":'<path d="M25 48 Q29 13 60 13 Q91 13 95 48 L105 58 16 58Z" fill="#d34b3e"/>',"crown":'<path d="M29 54 L24 31 Q23 27 28 30 L44 41 56 19 Q60 13 64 19 L76 41 92 30 Q97 27 96 32 L91 54Z" fill="#f6c945" stroke="#9a6817" stroke-width="3" stroke-linejoin="round"/><path d="M27 53 Q60 60 93 53 L90 66 Q60 73 30 66Z" fill="#e3a923" stroke="#9a6817" stroke-width="2"/><circle cx="44" cy="49" r="3.5" fill="#4db6e8"/><circle cx="60" cy="41" r="4" fill="#e85d75"/><circle cx="76" cy="49" r="3.5" fill="#55b978"/>',"wizard":'<path d="M28 57 L60 3 92 57Z" fill="#523e91"/><ellipse cx="60" cy="57" rx="43" ry="8" fill="#d6b34e"/>'}
                             visual = '<ellipse cx="60" cy="84" rx="31" ry="9" fill="#e8b995"/>' + hat_shapes.get(option_value, "")
                         elif kind == "eyes":
                             eye_shapes = {"normal":'<circle cx="43" cy="50" r="6"/><circle cx="77" cy="50" r="6"/>',"big":'<circle cx="43" cy="50" r="10" fill="white"/><circle cx="77" cy="50" r="10" fill="white"/><circle cx="43" cy="50" r="5"/><circle cx="77" cy="50" r="5"/>',"happy":'<path d="M34 52 Q43 39 52 52 M68 52 Q77 39 86 52" stroke="#222" stroke-width="5" fill="none"/>',"wink":'<circle cx="43" cy="50" r="6"/><path d="M68 51 Q77 40 86 51" stroke="#222" stroke-width="5" fill="none"/>'}
@@ -2363,7 +2363,7 @@ else:
                 "short_black": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#24202a"/>',
                 "short_brown": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#70452e"/>',
                 "blond": '<path d="M91 104 Q86 39 150 40 Q215 39 210 104 L195 88 Q150 67 105 91Z" fill="#edc64e"/>',
-                "spiky": '<path d="M96 104 Q91 86 99 72 L108 82 Q108 57 126 49 L132 76 Q146 52 161 48 L161 78 Q180 57 193 65 L185 88 Q202 82 211 94 L205 108Z" fill="#27232a"/>',
+                "spiky": '<path d="M99 105 Q94 88 101 76 L111 84 Q112 64 128 57 L135 79 Q148 61 162 58 L163 81 Q179 65 192 71 L187 91 Q201 87 208 98 L204 108Z" fill="#27232a"/>',
                 "long_purple": '<path d="M91 103 Q85 39 150 40 Q216 39 210 103 L213 181 190 181 190 91 Q150 69 106 91 L108 181 87 181Z" fill="#874fc1"/>',
                 "red": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#c84632"/>'
             }[hair_id]
@@ -2388,7 +2388,7 @@ else:
             hat_svg = {
                 "none": "",
                 "cap": '<path d="M88 82 Q100 43 150 43 Q200 43 212 82 L218 91 82 91Z" fill="#d34b3e"/><path d="M150 45 L150 85" stroke="#f4d15c" stroke-width="5"/>',
-                "crown": '<path d="M105 78 L94 42 Q93 36 99 40 L126 59 L146 25 Q150 18 154 25 L174 59 L201 40 Q207 36 206 43 L195 78Z" fill="#f6c945" stroke="#9a6817" stroke-width="4" stroke-linejoin="round"/><path d="M101 78 Q150 87 199 78 L195 94 Q150 103 105 94Z" fill="#e3a923" stroke="#9a6817" stroke-width="3"/><path d="M105 83 Q150 91 195 83" fill="none" stroke="#fff2a6" stroke-width="3" opacity=".9"/><circle cx="126" cy="69" r="5" fill="#4db6e8" stroke="#fff" stroke-width="1.5"/><circle cx="150" cy="57" r="6" fill="#e85d75" stroke="#fff" stroke-width="1.5"/><circle cx="174" cy="69" r="5" fill="#55b978" stroke="#fff" stroke-width="1.5"/>',
+                "crown": '<path d="M111 78 L104 48 Q103 43 109 47 L130 62 L147 34 Q151 27 155 34 L172 62 L193 47 Q199 43 198 49 L191 78Z" fill="#f6c945" stroke="#9a6817" stroke-width="4" stroke-linejoin="round"/><path d="M108 77 Q151 85 194 77 L190 91 Q151 99 112 91Z" fill="#e3a923" stroke="#9a6817" stroke-width="3"/><path d="M113 82 Q151 90 189 82" fill="none" stroke="#fff2a6" stroke-width="3" opacity=".9"/><circle cx="130" cy="70" r="4.5" fill="#4db6e8" stroke="#fff" stroke-width="1.5"/><circle cx="151" cy="59" r="5.5" fill="#e85d75" stroke="#fff" stroke-width="1.5"/><circle cx="172" cy="70" r="4.5" fill="#55b978" stroke="#fff" stroke-width="1.5"/>',
                 "wizard": '<path d="M105 85 L150 5 195 85Z" fill="#523e91"/><ellipse cx="150" cy="84" rx="58" ry="10" fill="#d6b34e"/>'
             }[hat_id]
             face_accessory_svg = {
