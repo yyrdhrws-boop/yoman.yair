@@ -2227,29 +2227,138 @@ else:
             st.rerun()
 
     elif st.session_state.app_section == "avatar":
-        if st.button("⬅️ חזרה למשחקים"):
-            st.session_state.app_section = "games"
+        if st.button("⬅️ חזרה למסך הבית"):
+            st.session_state.app_section = "home"
             st.rerun()
-        st.header("🎨 עיצוב הדמות שלי")
+        st.header("🎨 סטודיו לעיצוב הדמות שלי")
+        st.caption("בחר כל חלק בדמות — החולצה, המכנסיים, השיער והפנים משתנים בתצוגה המקדימה.")
         try:
-            avatar = db.get_avatar(current_user)
-            color_options = {"ירוק": "#55c96b", "כחול": "#438ee8", "סגול": "#9b65d6", "אדום": "#e45d5d", "זהב": "#e6b83e", "ורוד": "#ef83bd"}
-            color_names = list(color_options.keys())
-            current_color_name = next((n for n,c in color_options.items() if c == avatar.get("color")), "ירוק")
-            accessory_options = {"ללא": "none", "כתר 👑": "crown", "משקפי שמש 🕶️": "glasses", "כובע 🎩": "hat", "הילה ✨": "halo"}
-            current_accessory_name = next((n for n,v in accessory_options.items() if v == avatar.get("accessory")), "ללא")
-            with st.form("avatar_customization_form"):
-                color_name = st.selectbox("צבע הדמות", color_names, index=color_names.index(current_color_name))
-                accessory_name = st.selectbox("אביזר", list(accessory_options.keys()), index=list(accessory_options.keys()).index(current_accessory_name))
-                st.markdown(f"<div style='margin:18px auto;padding:20px;width:150px;border-radius:18px;background:{color_options[color_name]};text-align:center;font-size:52px'>🧍<div style='font-size:24px'>{accessory_name}</div></div>", unsafe_allow_html=True)
-                if st.form_submit_button("💾 שמור עיצוב", use_container_width=True):
-                    db.save_avatar(current_user, color_options[color_name], accessory_options[accessory_name])
-                    st.success("העיצוב נשמר!")
-                    st.rerun()
+            saved_avatar = db.get_avatar(current_user)
+            saved_style = saved_avatar.get("style") or {}
+            skin_options = {"בהיר": "#f4c7a1", "שזוף": "#c98b62", "כהה": "#80543f", "ורדרד": "#f0b49d", "חום": "#a96f4f"}
+            shirt_options = {
+                "חולצת טי אדומה": ("#e34d4d", "plain"),
+                "חולצת טי כחולה": ("#2878d0", "plain"),
+                "חולצת פסים": ("#f1f3f7", "stripes"),
+                "חולצת כדורגל": ("#278b55", "sport"),
+                "קפוצ׳ון סגול": ("#8054c7", "hoodie"),
+                "חולצת חלל": ("#202b55", "space"),
+                "חולצת זהב": ("#e0ad2e", "plain"),
+                "חולצת שחורה": ("#242832", "plain"),
+                "חולצת ורודה": ("#e77bb6", "plain"),
+            }
+            pants_options = {"ג׳ינס כחול": "#315a9b", "מכנס שחור": "#252936", "מכנס לבן": "#e9edf2", "מכנס אדום": "#a9323b", "מכנס ירוק": "#39734b"}
+            hair_options = {"ללא שיער": "none", "קצר שחור": "short_black", "קצר חום": "short_brown", "בלונדיני": "blond", "קוצים": "spiky", "ארוך סגול": "long_purple", "אדום": "red"}
+            eye_options = {"עיניים רגילות": "normal", "עיניים גדולות": "big", "עיניים שמחות": "happy", "עין אחת עצומה": "wink"}
+            brow_options = {"גבות רגילות": "normal", "גבות עבות": "thick", "גבות כועסות": "angry", "ללא גבות": "none"}
+            mouth_options = {"חיוך": "smile", "פה פתוח": "open", "חיוך קטן": "small", "פה ישר": "flat"}
+            shoe_options = {"נעליים שחורות": "#252525", "נעליים לבנות": "#f5f5f5", "נעליים אדומות": "#d64242", "נעליים כחולות": "#3478d4"}
+            hat_options = {"ללא כובע": "none", "כובע מצחייה": "cap", "כתר": "crown", "כובע קסמים": "wizard"}
+            accessory_options = {"ללא אביזר": "none", "משקפי שמש": "glasses", "משקפיים": "spectacles", "הילה": "halo"}
+            def chosen(options, key, default):
+                value = saved_style.get(key, default)
+                return value if value in options else default
+            left, right = st.columns([1, 1.35], gap="large")
+            with left:
+                skin_name = st.selectbox("🎨 גוון עור", list(skin_options), index=list(skin_options).index(chosen(skin_options, "skin", "בהיר")))
+                shirt_name = st.selectbox("👕 חולצות", list(shirt_options), index=list(shirt_options).index(chosen(shirt_options, "shirt", "חולצת טי כחולה")))
+                pants_name = st.selectbox("👖 מכנסיים", list(pants_options), index=list(pants_options).index(chosen(pants_options, "pants", "ג׳ינס כחול")))
+                shoe_name = st.selectbox("👟 נעליים", list(shoe_options), index=list(shoe_options).index(chosen(shoe_options, "shoes", "נעליים שחורות")))
+                hair_name = st.selectbox("💇 שיער", list(hair_options), index=list(hair_options).index(chosen(hair_options, "hair", "קצר שחור")))
+                hat_name = st.selectbox("🧢 כובע", list(hat_options), index=list(hat_options).index(chosen(hat_options, "hat", "ללא כובע")))
+                eye_name = st.selectbox("👀 עיניים", list(eye_options), index=list(eye_options).index(chosen(eye_options, "eyes", "עיניים רגילות")))
+                brow_name = st.selectbox("〰️ גבות", list(brow_options), index=list(brow_options).index(chosen(brow_options, "brows", "גבות רגילות")))
+                mouth_name = st.selectbox("🙂 פה", list(mouth_options), index=list(mouth_options).index(chosen(mouth_options, "mouth", "חיוך")))
+                accessory_name = st.selectbox("✨ אביזר פנים", list(accessory_options), index=list(accessory_options).index(chosen(accessory_options, "accessory", "ללא אביזר")))
+            skin = skin_options[skin_name]
+            shirt_color, shirt_pattern = shirt_options[shirt_name]
+            pants_color = pants_options[pants_name]
+            shoes_color = shoe_options[shoe_name]
+            hair_id = hair_options[hair_name]
+            hat_id = hat_options[hat_name]
+            eyes_id = eye_options[eye_name]
+            brows_id = brow_options[brow_name]
+            mouth_id = mouth_options[mouth_name]
+            accessory_id = accessory_options[accessory_name]
+            hair_svg = {
+                "none": "",
+                "short_black": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#24202a"/>',
+                "short_brown": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#70452e"/>',
+                "blond": '<path d="M91 104 Q86 39 150 40 Q215 39 210 104 L195 88 Q150 67 105 91Z" fill="#edc64e"/>',
+                "spiky": '<path d="M92 104 L84 67 111 77 119 35 145 67 166 28 179 72 211 57 207 105Z" fill="#27232a"/>',
+                "long_purple": '<path d="M91 103 Q85 39 150 40 Q216 39 210 103 L213 181 190 181 190 91 Q150 69 106 91 L108 181 87 181Z" fill="#874fc1"/>',
+                "red": '<path d="M91 103 Q87 44 150 42 Q213 43 209 104 L195 88 Q150 68 105 91Z" fill="#c84632"/>'
+            }[hair_id]
+            brow_svg = {
+                "normal": '<path d="M111 112 Q123 106 135 112 M165 112 Q177 106 189 112" stroke="#49352d" stroke-width="5" fill="none" stroke-linecap="round"/>',
+                "thick": '<path d="M108 112 Q123 101 138 111 M162 111 Q177 101 192 112" stroke="#30251f" stroke-width="9" fill="none" stroke-linecap="round"/>',
+                "angry": '<path d="M108 105 L138 116 M162 116 L192 105" stroke="#49352d" stroke-width="7" fill="none" stroke-linecap="round"/>',
+                "none": ""
+            }[brows_id]
+            eye_svg = {
+                "normal": '<circle cx="124" cy="129" r="7" fill="#24232a"/><circle cx="176" cy="129" r="7" fill="#24232a"/>',
+                "big": '<circle cx="124" cy="129" r="11" fill="white"/><circle cx="176" cy="129" r="11" fill="white"/><circle cx="124" cy="130" r="6" fill="#24232a"/><circle cx="176" cy="130" r="6" fill="#24232a"/>',
+                "happy": '<path d="M113 132 Q124 119 135 132 M165 132 Q176 119 187 132" stroke="#24232a" stroke-width="6" fill="none" stroke-linecap="round"/>',
+                "wink": '<circle cx="124" cy="129" r="7" fill="#24232a"/><path d="M164 130 Q176 120 188 130" stroke="#24232a" stroke-width="6" fill="none" stroke-linecap="round"/>'
+            }[eyes_id]
+            mouth_svg = {
+                "smile": '<path d="M130 153 Q150 174 170 153" stroke="#713b38" stroke-width="5" fill="none" stroke-linecap="round"/>',
+                "open": '<ellipse cx="150" cy="157" rx="10" ry="13" fill="#713b38"/>',
+                "small": '<path d="M140 157 Q150 164 160 157" stroke="#713b38" stroke-width="4" fill="none" stroke-linecap="round"/>',
+                "flat": '<path d="M137 157 L163 157" stroke="#713b38" stroke-width="5" fill="none" stroke-linecap="round"/>'
+            }[mouth_id]
+            hat_svg = {
+                "none": "",
+                "cap": '<path d="M88 82 Q100 43 150 43 Q200 43 212 82 L218 91 82 91Z" fill="#d34b3e"/><path d="M150 45 L150 85" stroke="#f4d15c" stroke-width="5"/>',
+                "crown": '<path d="M105 77 L94 39 126 60 150 27 174 60 206 39 195 77Z" fill="#f2c23e" stroke="#9c741c" stroke-width="4"/>',
+                "wizard": '<path d="M105 85 L150 5 195 85Z" fill="#523e91"/><ellipse cx="150" cy="84" rx="58" ry="10" fill="#d6b34e"/>'
+            }[hat_id]
+            face_accessory_svg = {
+                "none": "",
+                "glasses": '<rect x="103" y="116" width="39" height="27" rx="8" fill="#26364b" fill-opacity=".88" stroke="#111" stroke-width="4"/><rect x="158" y="116" width="39" height="27" rx="8" fill="#26364b" fill-opacity=".88" stroke="#111" stroke-width="4"/><path d="M142 126 L158 126" stroke="#111" stroke-width="5"/>',
+                "spectacles": '<rect x="103" y="116" width="39" height="27" rx="8" fill="none" stroke="#30343b" stroke-width="4"/><rect x="158" y="116" width="39" height="27" rx="8" fill="none" stroke="#30343b" stroke-width="4"/><path d="M142 126 L158 126 M103 126 L94 121 M197 126 L206 121" stroke="#30343b" stroke-width="4"/>',
+                "halo": '<ellipse cx="150" cy="27" rx="48" ry="11" fill="none" stroke="#f5d34e" stroke-width="8"/>'
+            }[accessory_id]
+            pattern_svg = {
+                "plain": "",
+                "stripes": '<path d="M104 220 L196 220 M104 242 L196 242 M104 264 L196 264" stroke="#2878d0" stroke-width="9"/>',
+                "sport": '<path d="M104 212 L196 212" stroke="#f5df65" stroke-width="9"/><text x="150" y="257" text-anchor="middle" font-size="25" font-weight="bold" fill="white">10</text>',
+                "hoodie": '<path d="M122 198 Q150 178 178 198" fill="none" stroke="#b99be8" stroke-width="10"/><path d="M150 205 L150 285" stroke="#b99be8" stroke-width="4"/>',
+                "space": '<circle cx="128" cy="235" r="8" fill="#7de5ff"/><circle cx="175" cy="260" r="5" fill="#f4d35e"/><path d="M130 265 Q150 225 176 220" stroke="#7de5ff" stroke-width="4" fill="none"/>'
+            }[shirt_pattern]
+            avatar_svg = f'''<svg viewBox="0 0 300 470" width="100%" style="max-width:340px;height:auto" xmlns="http://www.w3.org/2000/svg">
+            <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#dff4ff"/><stop offset="1" stop-color="#f7eaff"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="7" stdDeviation="6" flood-opacity=".2"/></filter></defs>
+            <rect x="4" y="4" width="292" height="462" rx="26" fill="url(#bg)"/>
+            <ellipse cx="150" cy="439" rx="86" ry="13" fill="#8293a6" opacity=".25"/>
+            <g filter="url(#shadow)">
+              <rect x="108" y="325" width="36" height="91" rx="5" fill="{pants_color}"/><rect x="156" y="325" width="36" height="91" rx="5" fill="{pants_color}"/>
+              <rect x="101" y="405" width="50" height="27" rx="8" fill="{shoes_color}"/><rect x="149" y="405" width="50" height="27" rx="8" fill="{shoes_color}"/>
+              <rect x="91" y="190" width="118" height="145" rx="13" fill="{shirt_color}"/>
+              <path d="M91 207 L65 225 78 291 101 284 102 248 M209 207 L235 225 222 291 199 284 198 248" fill="{shirt_color}" stroke="{shirt_color}" stroke-width="2"/>
+              {pattern_svg}
+              <rect x="130" y="177" width="40" height="26" fill="{skin}"/>
+              <rect x="91" y="77" width="118" height="112" rx="15" fill="{skin}"/>
+              {hair_svg}{brow_svg}{eye_svg}{mouth_svg}{face_accessory_svg}{hat_svg}
+            </g>
+            <text x="150" y="455" text-anchor="middle" font-family="Arial" font-size="13" fill="#44546a">הדמות שלי</text>
+            </svg>'''
+            with right:
+                st.markdown("### 👤 תצוגה מקדימה")
+                st.markdown(f'<div style="background:#f4f7fb;border:1px solid #dce4ee;border-radius:22px;padding:12px;text-align:center">{avatar_svg}</div>', unsafe_allow_html=True)
+                st.caption(f"{shirt_name} · {pants_name} · {hair_name}")
+            if st.button("💾 שמור את הדמות שלי", use_container_width=True, type="primary"):
+                style = {
+                    "skin": skin_name, "shirt": shirt_name, "pants": pants_name,
+                    "shoes": shoe_name, "hair": hair_name, "hat": hat_name,
+                    "eyes": eye_name, "brows": brow_name, "mouth": mouth_name,
+                    "accessory": accessory_name
+                }
+                db.save_avatar(current_user, skin_options[skin_name], accessory_id, style=style)
+                st.success("הדמות נשמרה בהצלחה! 🎉")
+                st.rerun()
         except Exception:
             logger.exception("Could not load or save avatar")
             st.error("לא ניתן לטעון או לשמור את עיצוב הדמות כרגע.")
-
     elif st.session_state.app_section == "chat":
         if st.button("⬅️ חזרה לבחירה"):
             st.session_state.app_section = "home"
