@@ -129,7 +129,10 @@ def parse_hebrew_datetime(text):
         target_date += timedelta(days=1)
     else:
         for day_name, day_num in DAYS_MAP.items():
-            if re.search(rf'(?:ביום\s+|יום\s+|\bב?){day_name}\b', text):
+            # Hebrew letters are not word characters for Python's \b boundary.
+            # Match all common forms explicitly: "בשני", "יום שני", "ביום שני", or "שני".
+            day_pattern = rf'(?<![א-ת])(?:ביום\s+|יום\s+|ב)?{day_name}(?![א-ת])'
+            if re.search(day_pattern, text):
                 current_weekday = now.weekday()
                 days_ahead = (day_num - current_weekday) % 7
                 target_date += timedelta(days=days_ahead)
