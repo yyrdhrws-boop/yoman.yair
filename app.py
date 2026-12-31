@@ -2276,14 +2276,59 @@ else:
                             st.session_state.avatar_selected_shirt = shirt_label
                             st.rerun()
                 shirt_name = st.session_state.avatar_selected_shirt
-                pants_name = st.selectbox("👖 מכנסיים", list(pants_options), index=list(pants_options).index(chosen(pants_options, "pants", "ג׳ינס כחול")))
-                shoe_name = st.selectbox("👟 נעליים", list(shoe_options), index=list(shoe_options).index(chosen(shoe_options, "shoes", "נעליים שחורות")))
-                hair_name = st.selectbox("💇 שיער", list(hair_options), index=list(hair_options).index(chosen(hair_options, "hair", "קצר שחור")))
-                hat_name = st.selectbox("🧢 כובע", list(hat_options), index=list(hat_options).index(chosen(hat_options, "hat", "ללא כובע")))
-                eye_name = st.selectbox("👀 עיניים", list(eye_options), index=list(eye_options).index(chosen(eye_options, "eyes", "עיניים רגילות")))
-                brow_name = st.selectbox("〰️ גבות", list(brow_options), index=list(brow_options).index(chosen(brow_options, "brows", "גבות רגילות")))
-                mouth_name = st.selectbox("🙂 פה", list(mouth_options), index=list(mouth_options).index(chosen(mouth_options, "mouth", "חיוך")))
-                accessory_name = st.selectbox("✨ אביזר פנים", list(accessory_options), index=list(accessory_options).index(chosen(accessory_options, "accessory", "ללא אביזר")))
+                def render_image_choices(title, options, state_key, style_key, default, kind, columns=3):
+                    selected_default = chosen(options, style_key, default)
+                    if state_key not in st.session_state:
+                        st.session_state[state_key] = selected_default
+                    st.markdown(f"### {title}")
+                    cols = st.columns(columns)
+                    for option_index, (option_label, option_value) in enumerate(options.items()):
+                        if kind == "skin":
+                            visual = f'<circle cx="60" cy="47" r="29" fill="{option_value}" stroke="#777" stroke-width="2"/><path d="M42 46 Q60 31 78 46" stroke="#fff" stroke-opacity=".3" stroke-width="5" fill="none"/>'
+                        elif kind == "pants":
+                            visual = f'<path d="M35 12 L85 12 91 96 65 96 60 48 55 96 29 96Z" fill="{option_value}" stroke="#333" stroke-opacity=".3" stroke-width="2"/><path d="M60 15 L60 48" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>'
+                        elif kind == "shoes":
+                            visual = f'<path d="M22 54 Q43 58 56 42 L68 58 96 68 Q105 74 99 88 L22 88 Q12 80 22 54Z" fill="{option_value}" stroke="#333" stroke-opacity=".35" stroke-width="2"/><path d="M22 78 L100 78" stroke="#fff" stroke-opacity=".75" stroke-width="4"/>'
+                        elif kind == "hair":
+                            hair_colors = {"none":"#e6c4a5","short_black":"#24202a","short_brown":"#70452e","blond":"#edc64e","spiky":"#27232a","long_purple":"#874fc1","red":"#c84632"}
+                            visual = f'<path d="M29 95 L29 47 Q30 8 60 8 Q91 8 91 47 L91 95 78 95 78 48 Q60 30 42 48 L42 95Z" fill="{hair_colors.get(option_value, "#24202a")}"/><ellipse cx="60" cy="54" rx="27" ry="34" fill="#e8b995"/>'
+                            if option_value == "none":
+                                visual = '<ellipse cx="60" cy="54" rx="27" ry="34" fill="#e8b995"/>'
+                            elif option_value == "spiky":
+                                visual = '<path d="M31 43 L25 16 45 28 49 3 62 27 78 4 79 29 99 18 89 49Z" fill="#27232a"/><ellipse cx="60" cy="57" rx="27" ry="34" fill="#e8b995"/>'
+                        elif kind == "hat":
+                            hat_shapes = {"none":"","cap":'<path d="M25 48 Q29 13 60 13 Q91 13 95 48 L105 58 16 58Z" fill="#d34b3e"/>',"crown":'<path d="M25 56 L18 20 43 39 60 8 77 39 102 20 95 56Z" fill="#f2c23e" stroke="#9c741c" stroke-width="3"/>',"wizard":'<path d="M28 57 L60 3 92 57Z" fill="#523e91"/><ellipse cx="60" cy="57" rx="43" ry="8" fill="#d6b34e"/>'}
+                            visual = '<ellipse cx="60" cy="84" rx="31" ry="9" fill="#e8b995"/>' + hat_shapes.get(option_value, "")
+                        elif kind == "eyes":
+                            eye_shapes = {"normal":'<circle cx="43" cy="50" r="6"/><circle cx="77" cy="50" r="6"/>',"big":'<circle cx="43" cy="50" r="10" fill="white"/><circle cx="77" cy="50" r="10" fill="white"/><circle cx="43" cy="50" r="5"/><circle cx="77" cy="50" r="5"/>',"happy":'<path d="M34 52 Q43 39 52 52 M68 52 Q77 39 86 52" stroke="#222" stroke-width="5" fill="none"/>',"wink":'<circle cx="43" cy="50" r="6"/><path d="M68 51 Q77 40 86 51" stroke="#222" stroke-width="5" fill="none"/>'}
+                            visual = '<ellipse cx="60" cy="52" rx="43" ry="39" fill="#e8b995"/>' + eye_shapes.get(option_value, "")
+                        elif kind == "brows":
+                            brow_shapes = {"normal":'<path d="M31 37 Q43 29 54 37 M66 37 Q77 29 89 37" stroke="#49352d" stroke-width="5" fill="none"/>',"thick":'<path d="M29 37 Q43 25 56 37 M64 37 Q77 25 91 37" stroke="#30251f" stroke-width="9" fill="none"/>',"angry":'<path d="M30 30 L55 41 M65 41 L90 30" stroke="#49352d" stroke-width="7"/>',"none":""}
+                            visual = '<ellipse cx="60" cy="53" rx="43" ry="39" fill="#e8b995"/>' + brow_shapes.get(option_value, "")
+                        elif kind == "mouth":
+                            mouth_shapes = {"smile":'<path d="M42 57 Q60 78 78 57" stroke="#713b38" stroke-width="5" fill="none"/>',"open":'<ellipse cx="60" cy="65" rx="9" ry="12" fill="#713b38"/>',"small":'<path d="M50 64 Q60 72 70 64" stroke="#713b38" stroke-width="4" fill="none"/>',"flat":'<path d="M48 64 L72 64" stroke="#713b38" stroke-width="5"/>'}
+                            visual = '<ellipse cx="60" cy="48" rx="43" ry="39" fill="#e8b995"/>' + mouth_shapes.get(option_value, "")
+                        else:
+                            accessory_shapes = {"none":"","glasses":'<rect x="22" y="35" width="34" height="25" rx="7" fill="#26364b" stroke="#111" stroke-width="3"/><rect x="64" y="35" width="34" height="25" rx="7" fill="#26364b" stroke="#111" stroke-width="3"/><path d="M56 45 L64 45" stroke="#111" stroke-width="4"/>',"spectacles":'<rect x="22" y="35" width="34" height="25" rx="7" fill="none" stroke="#30343b" stroke-width="4"/><rect x="64" y="35" width="34" height="25" rx="7" fill="none" stroke="#30343b" stroke-width="4"/>',"halo":'<ellipse cx="60" cy="25" rx="37" ry="9" fill="none" stroke="#f5d34e" stroke-width="7"/>'}
+                            visual = '<ellipse cx="60" cy="62" rx="32" ry="31" fill="#e8b995"/>' + accessory_shapes.get(option_value, "")
+                        thumb = f'<svg viewBox="0 0 120 110" width="100%" xmlns="http://www.w3.org/2000/svg">{visual}</svg>'
+                        with cols[option_index % columns]:
+                            st.markdown(thumb, unsafe_allow_html=True)
+                            selected = st.session_state[state_key] == option_label
+                            if st.button(("✅ " if selected else "") + option_label, key=f"{state_key}_{option_index}", use_container_width=True, type="primary" if selected else "secondary"):
+                                st.session_state[state_key] = option_label
+                                st.rerun()
+                    return st.session_state[state_key]
+
+                skin_name = render_image_choices("🎨 גוון עור", skin_options, "avatar_skin_choice", "skin", "בהיר", "skin", columns=5)
+                pants_name = render_image_choices("👖 מכנסיים", pants_options, "avatar_pants_choice", "pants", "ג׳ינס כחול", "pants")
+                shoe_name = render_image_choices("👟 נעליים", shoe_options, "avatar_shoes_choice", "shoes", "נעליים שחורות", "shoes")
+                hair_name = render_image_choices("💇 שיער", hair_options, "avatar_hair_choice", "hair", "קצר שחור", "hair")
+                hat_name = render_image_choices("🧢 כובעים", hat_options, "avatar_hat_choice", "hat", "ללא כובע", "hat")
+                eye_name = render_image_choices("👀 עיניים", eye_options, "avatar_eyes_choice", "eyes", "עיניים רגילות", "eyes")
+                brow_name = render_image_choices("〰️ גבות", brow_options, "avatar_brows_choice", "brows", "גבות רגילות", "brows")
+                mouth_name = render_image_choices("🙂 פה", mouth_options, "avatar_mouth_choice", "mouth", "חיוך", "mouth")
+                accessory_name = render_image_choices("✨ אביזרים", accessory_options, "avatar_accessory_choice", "accessory", "ללא אביזר", "accessory")
             skin = skin_options[skin_name]
             shirt_color, shirt_pattern = shirt_options[shirt_name]
             pants_color = pants_options[pants_name]
