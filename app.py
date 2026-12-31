@@ -2459,7 +2459,13 @@ else:
             </svg>'''
             with right:
                 st.markdown("### 👤 תצוגה מקדימה")
-                st.markdown(f'<div style="background:#f4f7fb;border:1px solid #dce4ee;border-radius:22px;padding:12px;text-align:center">{avatar_svg}</div>', unsafe_allow_html=True)
+                # Render the complete SVG in an isolated HTML iframe. Streamlit's
+                # Markdown HTML sanitizer can otherwise omit nested SVG groups.
+                st.components.v1.html(
+                    f'<div style="background:#f4f7fb;border:1px solid #dce4ee;border-radius:22px;padding:12px;text-align:center">{avatar_svg}</div>',
+                    height=570,
+                    scrolling=False,
+                )
                 st.caption(f"{shirt_name} · {pants_name} · {hair_name}")
             if st.button("💾 שמור את הדמות שלי", use_container_width=True, type="primary"):
                 style = {
