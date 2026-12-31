@@ -2261,7 +2261,21 @@ else:
             left, right = st.columns([1, 1.35], gap="large")
             with left:
                 skin_name = st.selectbox("🎨 גוון עור", list(skin_options), index=list(skin_options).index(chosen(skin_options, "skin", "בהיר")))
-                shirt_name = st.selectbox("👕 חולצות", list(shirt_options), index=list(shirt_options).index(chosen(shirt_options, "shirt", "חולצת טי כחולה")))
+                default_shirt = chosen(shirt_options, "shirt", "חולצת טי כחולה")
+                if "avatar_selected_shirt" not in st.session_state:
+                    st.session_state.avatar_selected_shirt = default_shirt
+                st.markdown("### 👕 בחר חולצה")
+                shirt_cols = st.columns(3)
+                for shirt_index, (shirt_label, shirt_data) in enumerate(shirt_options.items()):
+                    shirt_color_preview, shirt_pattern_preview = shirt_data
+                    with shirt_cols[shirt_index % 3]:
+                        shirt_thumb = f"""<svg viewBox="0 0 120 110" width="100%" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="fabric{shirt_index}" x2="0" y2="1"><stop stop-color="white" stop-opacity=".24"/><stop offset="1" stop-color="#111" stop-opacity=".12"/></linearGradient></defs><path d="M38 18 L20 28 7 49 23 61 33 51 33 99 87 99 87 51 97 61 113 49 100 28 82 18 Q60 31 38 18Z" fill="{shirt_color_preview}" stroke="#444" stroke-opacity=".25" stroke-width="2"/><path d="M38 18 Q60 36 82 18" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="3"/><path d="M38 22 L38 95 M82 22 L82 95" stroke="#fff" stroke-opacity=".12" stroke-width="2"/><rect x="7" y="0" width="106" height="108" rx="9" fill="url(#fabric{shirt_index})"/></svg>"""
+                        st.markdown(shirt_thumb, unsafe_allow_html=True)
+                        is_selected = st.session_state.avatar_selected_shirt == shirt_label
+                        if st.button(("✅ " if is_selected else "") + shirt_label, key=f"avatar_shirt_{shirt_index}", use_container_width=True, type="primary" if is_selected else "secondary"):
+                            st.session_state.avatar_selected_shirt = shirt_label
+                            st.rerun()
+                shirt_name = st.session_state.avatar_selected_shirt
                 pants_name = st.selectbox("👖 מכנסיים", list(pants_options), index=list(pants_options).index(chosen(pants_options, "pants", "ג׳ינס כחול")))
                 shoe_name = st.selectbox("👟 נעליים", list(shoe_options), index=list(shoe_options).index(chosen(shoe_options, "shoes", "נעליים שחורות")))
                 hair_name = st.selectbox("💇 שיער", list(hair_options), index=list(hair_options).index(chosen(hair_options, "hair", "קצר שחור")))
@@ -2326,21 +2340,46 @@ else:
                 "hoodie": '<path d="M122 198 Q150 178 178 198" fill="none" stroke="#b99be8" stroke-width="10"/><path d="M150 205 L150 285" stroke="#b99be8" stroke-width="4"/>',
                 "space": '<circle cx="128" cy="235" r="8" fill="#7de5ff"/><circle cx="175" cy="260" r="5" fill="#f4d35e"/><path d="M130 265 Q150 225 176 220" stroke="#7de5ff" stroke-width="4" fill="none"/>'
             }[shirt_pattern]
-            avatar_svg = f'''<svg viewBox="0 0 300 470" width="100%" style="max-width:340px;height:auto" xmlns="http://www.w3.org/2000/svg">
-            <defs><linearGradient id="bg" x2="0" y2="1"><stop stop-color="#dff4ff"/><stop offset="1" stop-color="#f7eaff"/></linearGradient><filter id="shadow"><feDropShadow dx="0" dy="7" stdDeviation="6" flood-opacity=".2"/></filter></defs>
-            <rect x="4" y="4" width="292" height="462" rx="26" fill="url(#bg)"/>
-            <ellipse cx="150" cy="439" rx="86" ry="13" fill="#8293a6" opacity=".25"/>
-            <g filter="url(#shadow)">
-              <rect x="108" y="325" width="36" height="91" rx="5" fill="{pants_color}"/><rect x="156" y="325" width="36" height="91" rx="5" fill="{pants_color}"/>
-              <rect x="101" y="405" width="50" height="27" rx="8" fill="{shoes_color}"/><rect x="149" y="405" width="50" height="27" rx="8" fill="{shoes_color}"/>
-              <rect x="91" y="190" width="118" height="145" rx="13" fill="{shirt_color}"/>
-              <path d="M91 207 L65 225 78 291 101 284 102 248 M209 207 L235 225 222 291 199 284 198 248" fill="{shirt_color}" stroke="{shirt_color}" stroke-width="2"/>
+            avatar_svg = f'''<svg viewBox="0 0 320 540" width="100%" style="max-width:380px;height:auto" xmlns="http://www.w3.org/2000/svg">
+            <defs>
+              <linearGradient id="scene" x2="0" y2="1"><stop stop-color="#d9efff"/><stop offset="1" stop-color="#f4e9dc"/></linearGradient>
+              <linearGradient id="skinShade" x2="1" y2="1"><stop stop-color="{skin}"/><stop offset=".55" stop-color="{skin}"/><stop offset="1" stop-color="#8d5946" stop-opacity=".28"/></linearGradient>
+              <linearGradient id="fabricShade" x2="1" y2="1"><stop stop-color="#fff" stop-opacity=".25"/><stop offset=".48" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#111" stop-opacity=".22"/></linearGradient>
+              <linearGradient id="pantsShade" x2="1" y2="0"><stop stop-color="#111" stop-opacity=".18"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#111" stop-opacity=".2"/></linearGradient>
+              <filter id="personShadow"><feDropShadow dx="0" dy="8" stdDeviation="7" flood-opacity=".22"/></filter>
+            </defs>
+            <rect x="3" y="3" width="314" height="534" rx="25" fill="url(#scene)"/>
+            <ellipse cx="160" cy="510" rx="91" ry="15" fill="#667789" opacity=".22"/>
+            <g filter="url(#personShadow)">
+              <!-- legs and shoes -->
+              <path d="M124 337 Q119 388 120 461 L151 461 Q159 405 159 341Z" fill="{pants_color}"/>
+              <path d="M161 341 Q160 405 169 461 L200 461 Q201 388 194 337Z" fill="{pants_color}"/>
+              <path d="M124 337 Q119 388 120 461 L151 461 Q159 405 159 341Z" fill="url(#pantsShade)"/>
+              <path d="M161 341 Q160 405 169 461 L200 461 Q201 388 194 337Z" fill="url(#pantsShade)"/>
+              <path d="M118 452 Q135 459 153 452 L157 480 Q153 493 106 491 Q96 489 103 475Z" fill="{shoes_color}"/>
+              <path d="M167 452 Q184 459 202 452 L217 475 Q224 489 211 491 L166 491 Q160 486 167 452Z" fill="{shoes_color}"/>
+              <path d="M104 482 Q129 487 155 482 M166 482 Q191 487 216 482" stroke="#fff" stroke-opacity=".65" stroke-width="4" fill="none"/>
+              <!-- neck -->
+              <path d="M143 164 L177 164 L181 202 Q160 219 139 202Z" fill="url(#skinShade)"/>
+              <!-- arms behind shirt -->
+              <path d="M111 205 Q92 212 86 244 L70 315 Q68 330 82 335 Q95 337 101 320 L126 255Z" fill="url(#skinShade)"/>
+              <path d="M209 205 Q228 212 234 244 L250 315 Q252 330 238 335 Q225 337 219 320 L194 255Z" fill="url(#skinShade)"/>
+              <path d="M70 315 Q63 333 76 345 Q88 350 96 334 L101 320Z" fill="{skin}"/>
+              <path d="M250 315 Q257 333 244 345 Q232 350 224 334 L219 320Z" fill="{skin}"/>
+              <!-- shirt body and sleeves -->
+              <path d="M119 194 Q137 181 147 185 Q160 198 173 185 Q185 181 201 194 L226 216 207 254 195 246 199 344 Q160 359 121 344 L125 246 113 254 94 216Z" fill="{shirt_color}" stroke="#273342" stroke-opacity=".16" stroke-width="2"/>
+              <path d="M119 194 Q137 181 147 185 Q160 198 173 185 Q185 181 201 194 L226 216 207 254 195 246 199 344 Q160 359 121 344 L125 246 113 254 94 216Z" fill="url(#fabricShade)"/>
+              <path d="M147 187 Q160 207 173 187" stroke="#333" stroke-opacity=".22" stroke-width="4" fill="none"/>
+              <path d="M160 205 L160 343" stroke="#fff" stroke-opacity=".13" stroke-width="2"/>
               {pattern_svg}
-              <rect x="130" y="177" width="40" height="26" fill="{skin}"/>
-              <rect x="91" y="77" width="118" height="112" rx="15" fill="{skin}"/>
-              {hair_svg}{brow_svg}{eye_svg}{mouth_svg}{face_accessory_svg}{hat_svg}
+              <!-- face, ears and hair -->
+              <ellipse cx="105" cy="119" rx="10" ry="17" fill="{skin}"/><ellipse cx="215" cy="119" rx="10" ry="17" fill="{skin}"/>
+              <path d="M111 83 Q111 48 160 47 Q209 48 209 83 L207 137 Q202 178 160 183 Q118 178 113 137Z" fill="url(#skinShade)"/>
+              {hair_svg}
+              {brow_svg}{eye_svg}{mouth_svg}{face_accessory_svg}{hat_svg}
+              <path d="M149 141 Q160 146 171 141" stroke="#9d6353" stroke-opacity=".35" stroke-width="2" fill="none"/>
             </g>
-            <text x="150" y="455" text-anchor="middle" font-family="Arial" font-size="13" fill="#44546a">הדמות שלי</text>
+            <text x="160" y="522" text-anchor="middle" font-family="Arial" font-size="13" fill="#44546a">הדמות שלי</text>
             </svg>'''
             with right:
                 st.markdown("### 👤 תצוגה מקדימה")
