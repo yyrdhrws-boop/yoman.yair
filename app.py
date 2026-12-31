@@ -490,11 +490,11 @@ def render_doodle_jump():
       const canvas=document.getElementById('doodle-board'),ctx=canvas.getContext('2d');
       const scoreEl=document.getElementById('dj-score'),bestEl=document.getElementById('dj-best'),statusEl=document.getElementById('dj-status');
       const W=480,H=600;
-      let player,platforms,score,cameraY,keys={},running=false,raf=0,highest=0;
+      let player,platforms,score,cameraY,keys={},running=false,raf=0,highest=0,monsters=[],ufo=[],powerups=[],jet=0,hat=0,invincible=0,frame=0;
       bestEl.textContent='0';
-      function makePlatform(y,x){return {x,y,w:72,h:12};}
+      function makePlatform(y,x){const r=Math.random();return {x,y,w:72,h:12,type:r<.12?'moving':r<.22?'break':r<.30?'spring':'normal',dx:Math.random()<.5?-1.2:1.2,used:false};}
       function reset(){
-        cancelAnimationFrame(raf);score=0;cameraY=0;highest=0;keys={};
+        cancelAnimationFrame(raf);score=0;cameraY=0;highest=0;keys={};monsters=[];ufo=[];powerups=[];jet=0;hat=0;invincible=0;frame=0;
         player={x:W/2-17,y:H-95,w:34,h:38,vx:0,vy:-10.5};
         platforms=[makePlatform(H-35,W/2-36)];
         for(let i=1;i<11;i++) platforms.push(makePlatform(H-35-i*57,Math.random()*(W-82)));
@@ -505,10 +505,10 @@ def render_doodle_jump():
         const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#a8e4ff');grad.addColorStop(1,'#f7fcff');ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
         ctx.fillStyle='rgba(255,255,255,.65)';
         for(let i=0;i<7;i++){const x=(i*91+30)%W,y=(i*113+35+cameraY*.18)%H;ctx.beginPath();ctx.arc(x,y,18,0,Math.PI*2);ctx.arc(x+19,y+3,14,0,Math.PI*2);ctx.fill();}
-        platforms.forEach(p=>{const y=p.y-cameraY;ctx.fillStyle='#3eaa55';ctx.fillRect(p.x,y,p.w,p.h);ctx.fillStyle='#8be06d';ctx.fillRect(p.x,y,p.w,4);});
+        platforms.forEach(p=>{const y=p.y-cameraY;ctx.fillStyle=p.type==='break'?'#d85b55':p.type==='moving'?'#e4b83e':p.type==='spring'?'#398fc5':'#3eaa55';ctx.fillRect(p.x,y,p.w,p.h);ctx.fillStyle='#ffffff88';ctx.fillRect(p.x,y,p.w,3);if(p.type==='spring'){ctx.font='17px Arial';ctx.fillText('🌀',p.x+25,y-5);}});monsters.forEach(m=>{const y=m.y-cameraY;ctx.font='32px Arial';ctx.fillText('👾',m.x,y+28);});ufo.forEach(m=>{const y=m.y-cameraY;ctx.font='34px Arial';ctx.fillText('🛸',m.x,y+28);});powerups.forEach(p=>{if(!p.used){ctx.font='27px Arial';ctx.fillText(p.type==='jet'?'🎒':'🎩',p.x,p.y-cameraY+25);}});
         const py=player.y-cameraY;
         // דמות ירוקה בסגנון דודל ג'מפ
-        ctx.fillStyle='#70c94b';ctx.beginPath();ctx.ellipse(player.x+17,py+19,17,19,0,0,Math.PI*2);ctx.fill();
+        ctx.fillStyle=jet>0?'#ff9633':'#70c94b';ctx.beginPath();ctx.ellipse(player.x+17,py+19,17,19,0,0,Math.PI*2);ctx.fill();if(hat>0){ctx.fillStyle='#e8c547';ctx.fillRect(player.x+1,py-5,32,5);ctx.fillRect(player.x+9,py-13,16,9);}if(jet>0){ctx.font='24px Arial';ctx.fillText('🔥',player.x+3,py+58);}
         ctx.fillStyle='white';ctx.beginPath();ctx.arc(player.x+11,py+14,5,0,Math.PI*2);ctx.arc(player.x+23,py+14,5,0,Math.PI*2);ctx.fill();
         ctx.fillStyle='#263238';ctx.beginPath();ctx.arc(player.x+12,py+14,2,0,Math.PI*2);ctx.arc(player.x+24,py+14,2,0,Math.PI*2);ctx.fill();
         ctx.strokeStyle='#263238';ctx.lineWidth=2;ctx.beginPath();ctx.arc(player.x+17,py+22,5,.15,Math.PI-.15);ctx.stroke();
@@ -516,11 +516,11 @@ def render_doodle_jump():
       }
       function loop(){
         if(!running)return;
-        const oldBottom=player.y+player.h;
+        frame++;const oldBottom=player.y+player.h;
         player.vx=((keys.left?-1:0)+(keys.right?1:0))*5.2;
         player.x+=player.vx;
         if(player.x>W)player.x=-player.w;if(player.x+player.w<0)player.x=W;
-        player.vy+=.34;player.y+=player.vy;
+        if(jet>0){player.vy=-12.5;jet--;}else if(hat>0){player.vy=Math.min(player.vy,.4);hat--;}else{player.vy+=.34;}player.y+=player.vy;
         if(player.vy>0){
           for(const p of platforms){
             if(oldBottom<=p.y+3 && player.y+player.h>=p.y && player.x+player.w>p.x && player.x<p.x+p.w){
@@ -530,12 +530,12 @@ def render_doodle_jump():
         }
         if(player.y-cameraY< H*.38){cameraY=player.y-H*.38;}
         const top=cameraY;
-        platforms=platforms.filter(p=>p.y-cameraY<H+30);
+        platforms=platforms.filter(p=>p.y-cameraY<H+30&&!p.used);monsters=monsters.filter(m=>m.y-cameraY<H+60);ufo=ufo.filter(m=>m.x>-80&&m.x<W+80);powerups=powerups.filter(p=>p.y-cameraY<H+40&&!p.used);
         while(Math.min(...platforms.map(p=>p.y))>cameraY-100){
           const minY=Math.min(...platforms.map(p=>p.y));
-          platforms.push(makePlatform(minY-54-Math.random()*18,Math.random()*(W-82)));
+          platforms.push(makePlatform(minY-54-Math.random()*18,Math.random()*(W-82)));if(Math.random()<.28)monsters.push({x:Math.random()*(W-40),y:minY-100-Math.random()*80,dx:Math.random()<.5?-1.3:1.3});if(Math.random()<.18)ufo.push({x:Math.random()<.5?-60:W+20,y:minY-150-Math.random()*100,dx:Math.random()<.5?2:-2});if(Math.random()<.22)powerups.push({x:Math.random()*(W-30),y:minY-70-Math.random()*90,type:Math.random()<.5?'jet':'hat',used:false});
         }
-        score=Math.max(score,Math.floor(Math.max(0,-cameraY)/10));
+        monsters.forEach(m=>m.x+=m.dx);ufo.forEach(m=>m.x+=m.dx);if(invincible>0)invincible--;for(const m of monsters){if(player.x+player.w>m.x+5&&player.x<m.x+35&&player.y+player.h>m.y+5&&player.y<m.y+34){if(player.vy>1&&player.y+player.h-m.y<18){m.y=H+999;player.vy=-12;score+=25;}else if(invincible<=0){running=false;statusEl.textContent='נגעת במפלצת! ניקוד: '+score;draw();saveGameResult('doodle_jump',score);return;}}}for(const m of ufo){if(player.x+player.w>m.x+5&&player.x<m.x+55&&player.y+player.h>m.y+5&&player.y<m.y+30&&invincible<=0){running=false;statusEl.textContent='החללית תפסה אותך! ניקוד: '+score;draw();saveGameResult('doodle_jump',score);return;}}for(const p of powerups){if(!p.used&&player.x+player.w>p.x&&player.x<p.x+28&&player.y+player.h>p.y&&player.y<p.y+28){p.used=true;if(p.type==='jet'){jet=150;hat=0;statusEl.textContent='🎒 סילון! טוס למעלה!';}else{hat=110;jet=0;statusEl.textContent='🎩 כובע תעופה!';}}}score=Math.max(score,Math.floor(Math.max(0,-cameraY)/10));
         scoreEl.textContent=score;
         if(player.y-cameraY>H+35){running=false;statusEl.textContent='נפלת! הניקוד שלך: '+score;draw();saveGameResult('doodle_jump',score);return;}
         draw();raf=requestAnimationFrame(loop);
