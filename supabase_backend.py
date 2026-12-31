@@ -923,7 +923,7 @@ def save_avatar(email, color, accessory):
     uid = user_id_for_email(email)
     if not uid:
         raise RuntimeError("User profile not found")
-    get_supabase().table("player_avatars").upsert({"user_id": uid, "color": color, "accessory": accessory, "updated_at": "now()"}).execute()
+    get_supabase().table("player_avatars").upsert({"user_id": uid, "color": color, "accessory": accessory}).execute()
 
 def get_brainrot_profile(email):
     uid = user_id_for_email(email)
@@ -951,7 +951,7 @@ def collect_brainrot_coins(email, amount=25):
     else:
         current = int(profile[0].get("coins", 0))
     new_total = current + max(0, int(amount))
-    sb.table("brainrot_players").update({"coins": new_total, "updated_at": "now()"}).eq("user_id", uid).execute()
+    sb.table("brainrot_players").update({"coins": new_total}).eq("user_id", uid).execute()
     return new_total
 
 def buy_brainrot_item(email, item_key, free=False):
@@ -971,7 +971,7 @@ def buy_brainrot_item(email, item_key, free=False):
     if coins < price:
         raise ValueError("אין מספיק מטבעות")
     if price:
-        sb.table("brainrot_players").update({"coins": coins-price, "updated_at": "now()"}).eq("user_id", uid).execute()
+        sb.table("brainrot_players").update({"coins": coins-price}).eq("user_id", uid).execute()
     sb.table("brainrot_inventory").insert({"user_id": uid, "item_key": item_key}).execute()
     return coins-price
 
