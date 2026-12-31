@@ -847,3 +847,52 @@ def submit_duel_guess(email, game_id, guess):
     opponent = game["player2_id"] if uid == game["player1_id"] else game["player1_id"]
     get_supabase().table("number_duel_games").update({"guesses": guesses, "min_possible": low, "max_possible": high, "turn_user_id": opponent}).eq("id", game_id).eq("turn_user_id", uid).execute()
     return "continue"
+
+# Personal game records and high scores
+def get_game_stats(email):
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    rows = _data(
+        get_supabase().table("user_game_stats")
+        .select("game_key,best_score,games_played,wins,losses")
+        .eq("user_id", uid)
+        .execute()
+    )
+    return {row["game_key"]: row for row in rows}
+
+
+def record_game_result(email, game_key, score=0, outcome=None):
+    """Persist one completed game for the signed-in user."""
+    allowed_games = {"snake", "doodle_jump", "guess_battle"}
+    if game_key not in allowed_games:
+        raise ValueError("Unknown game")
+    if outcome not in (None, "win", "loss"):
+        raise ValueError("Unknown game outcome")
+    uid = user_id_for_email(email)
+    if not uid:
+        raise RuntimeError("User profile not found")
+    sb = get_supabase()
+    rows = _data(
+        sb.table("user_game_stats")
+        .select("best_score,games_played,wins,losses")
+        .eq("user_id", uid)
+        .eq("game_key", game_key)
+        .limit(1)
+        .execute()
+    )
+    old = rows[0] if rows else {}
+    new_score = max(int(old.get("best_score") or 0), int(score or 0))
+    games_played = int(old.get("games_played") or 0) + 1
+    wins = int(old.get("wins") or 0) + (1 if outcome == "win" else 0)
+    losses = int(old.get("losses") or 0) + (1 if outcome == "loss" else 0)
+    sb.table("user_game_stats").upsert({
+        "user_id": uid,
+        "game_key": game_key,
+        "best_score": new_score,
+        "games_played": games_played,
+        "wins": wins,
+        "losses": losses,
+        "updated_at": __import__("datetime").datetime.now(__import__("datetime").timezone.utc).isoformat(),
+    }, on_conflict="user_id,game_key").execute()
+    return {"best_score": new_score, "games_played": games_played, "wins": wins, "losses": losses}
