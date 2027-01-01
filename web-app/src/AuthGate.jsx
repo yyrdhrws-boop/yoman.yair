@@ -21,12 +21,12 @@ export default function AuthGate() {
   const signIn=async(e)=>{
     e.preventDefault();setBusy(true);setMessage("");
     const {error}=await supabase.auth.signInWithPassword({email:email.trim().toLowerCase(),password});
-    setBusy(false);if(error)setMessage("ההתחברות נכשלה. בדוק את כתובת האימייל והסיסמה.");
+    setBusy(false);if(error)setMessage(`שגיאת התחברות: ${error.message}`);
   };
   const reset=async()=>{
     if(!email.trim()){setMessage("כתוב תחילה את כתובת האימייל שלך.");return;}
     setBusy(true);const {error}=await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(),{redirectTo:window.location.origin});setBusy(false);
-    setMessage(error?"לא ניתן לשלוח כרגע קישור לאיפוס סיסמה.":"אם הכתובת קיימת במערכת, יישלח אליה קישור לאיפוס הסיסמה.");
+    setMessage(error?`שגיאה באיפוס סיסמה: ${error.message}`:"אם הכתובת קיימת במערכת, יישלח אליה קישור לאיפוס הסיסמה.");
   };
   if(loading)return <div className="auth-loading">טוענים את החשבון שלך…</div>;
   if(session)return <App currentUser={session.user} onSignOut={()=>supabase.auth.signOut()}/>;
