@@ -1,5 +1,6 @@
 // Main application shell
 import { useEffect, useState } from "react";
+import CalendarPage from "./CalendarPage.jsx";
 import {
   CalendarDays, Gamepad2, MessageCircle, Globe2, UserRound,
   Bell, ChevronLeft, Sparkles, Clock3, Plus, Menu, X, ShieldCheck, Save, Mail, KeyRound, LogOut
@@ -124,7 +125,9 @@ function App({ currentUser, onSignOut }) {
           <div className="page-content subpage">
             <button className="back-link" onClick={() => go("home")}><ChevronLeft size={17} /> חזרה למסך הראשי</button>
             <div className="subpage-heading"><div className="large-feature-icon"><ActiveIcon size={28} /></div><div><span className="eyebrow">המרחב האישי שלך</span><h1>{descriptions[active]?.[0]}</h1><p>{descriptions[active]?.[1]}</p></div></div>
-            {active === "profile" ? (
+            {active === "calendar" ? (
+              <CalendarPage currentUser={currentUser} />
+            ) : active === "profile" ? (
               <section className="profile-layout" dir="rtl">
                 <div className="profile-card">
                   <div className="profile-avatar-large">{(profileName || currentUser?.email || "א").slice(0, 1).toUpperCase()}</div>
