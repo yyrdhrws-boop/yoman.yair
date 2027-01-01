@@ -1,3 +1,4 @@
+// Main application shell
 import { useEffect, useState } from "react";
 import {
   CalendarDays, Gamepad2, MessageCircle, Globe2, UserRound,
